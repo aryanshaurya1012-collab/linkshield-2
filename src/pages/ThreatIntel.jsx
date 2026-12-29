@@ -1,27 +1,41 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Database, ShieldAlert, AlertTriangle, Search, 
-  ExternalLink, Globe, Lock, ShieldCheck, Loader2
+import {
+  Database, ShieldAlert, Search,
+  ExternalLink, Globe, Loader2
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { RISKY_TLDS, BRAND_TARGETS } from '../utils/engine';
 
-const WATCHLIST_BRANDS = [
-  { name: 'PayPal', category: 'Financial / Payments', risk: 'HIGH', domainsTracked: '1,420+' },
-  { name: 'Apple / iCloud', category: 'Identity & Cloud', risk: 'HIGH', domainsTracked: '980+' },
-  { name: 'Google Workspace', category: 'Enterprise SSO', risk: 'CRITICAL', domainsTracked: '2,150+' },
-  { name: 'Microsoft 365', category: 'Enterprise Office', risk: 'CRITICAL', domainsTracked: '3,890+' },
-  { name: 'Meta / Instagram', category: 'Social Engineering', risk: 'MEDIUM', domainsTracked: '840+' },
-  { name: 'Binance / Crypto', category: 'Web3 Wallet Drain', risk: 'HIGH', domainsTracked: '1,120+' }
-];
+const BRAND_METADATA = {
+  paypal: { label: 'PayPal', category: 'Financial / Payments', risk: 'HIGH' },
+  google: { label: 'Google Workspace', category: 'Enterprise SSO', risk: 'CRITICAL' },
+  microsoft: { label: 'Microsoft 365', category: 'Enterprise Identity', risk: 'CRITICAL' },
+  apple: { label: 'Apple / iCloud', category: 'Identity & Cloud', risk: 'HIGH' },
+  netflix: { label: 'Netflix', category: 'Subscription / Billing', risk: 'MEDIUM' },
+  amazon: { label: 'Amazon / AWS', category: 'Retail & Cloud', risk: 'HIGH' },
+  facebook: { label: 'Facebook / Meta', category: 'Social Engineering', risk: 'MEDIUM' },
+  instagram: { label: 'Instagram', category: 'Social Credential Phish', risk: 'MEDIUM' },
+  whatsapp: { label: 'WhatsApp', category: 'Messaging Hijack', risk: 'MEDIUM' },
+  binance: { label: 'Binance', category: 'Web3 Wallet Drain', risk: 'HIGH' },
+  coinbase: { label: 'Coinbase', category: 'Crypto Exchange Auth', risk: 'HIGH' },
+  chase: { label: 'Chase Bank', category: 'Financial / Banking', risk: 'CRITICAL' },
+  wellsfargo: { label: 'Wells Fargo', category: 'Financial / Banking', risk: 'HIGH' },
+  bankofamerica: { label: 'Bank of America', category: 'Financial / Banking', risk: 'CRITICAL' },
+};
 
-const RISKY_TLDS_DATA = [
-  { tld: '.top', abuseRate: '68%', primaryThreat: 'Phishing kits & Malware droppers', rating: 'CRITICAL' },
-  { tld: '.xyz', abuseRate: '54%', primaryThreat: 'Typosquatting & Fake brand auth', rating: 'HIGH' },
-  { tld: '.cc', abuseRate: '48%', primaryThreat: 'Credential harvesting vectors', rating: 'HIGH' },
-  { tld: '.click', abuseRate: '45%', primaryThreat: 'Adware & Malicious redirects', rating: 'MEDIUM' },
-  { tld: '.bit', abuseRate: '62%', primaryThreat: 'Bulletproof decentralized C2', rating: 'CRITICAL' }
-];
+const TLD_METADATA = {
+  '.top': { threat: 'Phishing kits & Malware droppers', rating: 'CRITICAL' },
+  '.xyz': { threat: 'Typosquatting & Fake brand auth', rating: 'HIGH' },
+  '.cc': { threat: 'Credential harvesting vectors', rating: 'HIGH' },
+  '.click': { threat: 'Adware & Malicious redirects', rating: 'MEDIUM' },
+  '.bit': { threat: 'Decentralized C2 infrastructure', rating: 'CRITICAL' },
+  '.tk': { threat: 'Disposable phishing landing pages', rating: 'HIGH' },
+  '.ml': { threat: 'Abused free registry subdomains', rating: 'HIGH' },
+  '.ga': { threat: 'Spam & credential redirectors', rating: 'HIGH' },
+  '.cf': { threat: 'Malicious short-lived payloads', rating: 'HIGH' },
+  '.gq': { threat: 'Brand impersonation kits', rating: 'HIGH' },
+};
 
 export default function ThreatIntel() {
   const [threats, setThreats] = useState([]);
@@ -45,8 +59,27 @@ export default function ThreatIntel() {
     }
   };
 
-  const filteredThreats = threats.filter(t => 
-    !search.trim() || 
+  const watchlistBrands = BRAND_TARGETS.map((brand) => {
+    const meta = BRAND_METADATA[brand] || {};
+    return {
+      id: brand,
+      name: meta.label || `${brand.charAt(0).toUpperCase()}${brand.slice(1)}`,
+      category: meta.category || 'Enterprise Brand',
+      risk: meta.risk || 'HIGH',
+    };
+  });
+
+  const riskyTldList = RISKY_TLDS.map((tld) => {
+    const meta = TLD_METADATA[tld] || {};
+    return {
+      tld,
+      primaryThreat: meta.threat || 'Elevated phishing & spam abuse heuristics',
+      rating: meta.rating || 'MEDIUM',
+    };
+  });
+
+  const filteredThreats = threats.filter((t) =>
+    !search.trim() ||
     t.domain.toLowerCase().includes(search.toLowerCase()) ||
     t.threat_type.toLowerCase().includes(search.toLowerCase()) ||
     t.description.toLowerCase().includes(search.toLowerCase())
@@ -79,14 +112,14 @@ export default function ThreatIntel() {
 
         <div className="panel p-5 space-y-1">
           <span className="text-xs text-slate-400 font-medium">Monitored High-Risk TLDs</span>
-          <div className="text-2xl font-bold font-mono text-amber-400">28 Suffixes</div>
-          <p className="text-[11px] text-slate-500 font-mono">Continuous spam/abuse tracking</p>
+          <div className="text-2xl font-bold font-mono text-amber-400">{RISKY_TLDS.length} Suffixes</div>
+          <p className="text-[11px] text-slate-500 font-mono">Synchronized with heuristic engine</p>
         </div>
 
         <div className="panel p-5 space-y-1">
           <span className="text-xs text-slate-400 font-medium">High-Value Brand Targets</span>
-          <div className="text-2xl font-bold font-mono text-rose-400">14 Enterprise Brands</div>
-          <p className="text-[11px] text-slate-500 font-mono">Automated impersonation alert system</p>
+          <div className="text-2xl font-bold font-mono text-rose-400">{BRAND_TARGETS.length} Enterprise Brands</div>
+          <p className="text-[11px] text-slate-500 font-mono">Automated impersonation detection</p>
         </div>
       </div>
 
@@ -154,21 +187,21 @@ export default function ThreatIntel() {
           </div>
         </div>
 
-        {/* Right Column: Watchlists */}
+        {/* Right Column: Canonical Watchlists */}
         <div className="space-y-6">
           {/* Targeted Brands Watchlist */}
           <div className="panel p-6 space-y-4">
             <div className="pb-3 border-b border-slate-800">
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
-                Targeted Brand Watchlist
+                Targeted Brand Watchlist ({watchlistBrands.length})
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Most frequently impersonated institutions</p>
+              <p className="text-xs text-slate-400 mt-0.5">Protected brand keywords monitored in hostnames</p>
             </div>
 
-            <div className="space-y-3">
-              {WATCHLIST_BRANDS.map((b) => (
-                <div key={b.name} className="flex items-center justify-between text-xs">
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {watchlistBrands.map((b) => (
+                <div key={b.id} className="flex items-center justify-between text-xs">
                   <div>
                     <span className="font-semibold text-slate-200 block">{b.name}</span>
                     <span className="text-[10px] text-slate-500">{b.category}</span>
@@ -176,7 +209,7 @@ export default function ThreatIntel() {
                   <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
                     b.risk === 'CRITICAL' ? 'badge-critical' : 'badge-suspicious'
                   }`}>
-                    {b.domainsTracked}
+                    {b.risk}
                   </span>
                 </div>
               ))}
@@ -188,19 +221,23 @@ export default function ThreatIntel() {
             <div className="pb-3 border-b border-slate-800">
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <Globe className="w-4 h-4 text-amber-400" />
-                High-Risk TLD Watchlist
+                High-Risk TLD Watchlist ({riskyTldList.length})
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Top-level domains with elevated abuse rates</p>
+              <p className="text-xs text-slate-400 mt-0.5">Suffixes flagged by the canonical heuristic engine</p>
             </div>
 
-            <div className="space-y-2.5 font-mono text-xs">
-              {RISKY_TLDS_DATA.map((tld) => (
-                <div key={tld.tld} className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 flex items-center justify-between">
-                  <div>
-                    <span className="font-bold text-white block">{tld.tld}</span>
-                    <span className="text-[10px] text-slate-400">{tld.primaryThreat}</span>
+            <div className="space-y-2 font-mono text-xs max-h-72 overflow-y-auto pr-1">
+              {riskyTldList.map((item) => (
+                <div key={item.tld} className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-white block">{item.tld}</span>
+                    <span className="text-[10px] text-slate-400 font-sans truncate block">{item.primaryThreat}</span>
                   </div>
-                  <span className="text-xs font-bold text-rose-400">{tld.abuseRate}</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                    item.rating === 'CRITICAL' ? 'badge-critical' : 'badge-suspicious'
+                  }`}>
+                    {item.rating}
+                  </span>
                 </div>
               ))}
             </div>

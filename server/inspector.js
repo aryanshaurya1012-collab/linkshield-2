@@ -1,30 +1,11 @@
 import dns from 'node:dns/promises';
 import tls from 'node:tls';
-import { calculateEntropy, detectHomograph, getRootDomain } from '../src/utils/engine.js';
+import { calculateRiskScore } from '../shared/heuristics.js';
 import { SSRFError, validateTargetForSSRF } from './ssrfGuard.js';
 
 const MAX_REDIRECTS = 5;
 const HTTP_TIMEOUT_MS = 6000;
 const MAX_BODY_BYTES = 64 * 1024;
-
-const RISKY_TLDS = new Set([
-  '.xyz', '.top', '.bit', '.cc', '.loan', '.tk', '.ml', '.ga', '.cf', '.gq',
-  '.click', '.link', '.rest', '.buzz', '.work', '.tokyo', '.fit', '.surf',
-  '.gdn', '.icu', '.sbs', '.cfd', '.quest', '.country', '.stream', '.men',
-  '.party', '.racing', '.download'
-]);
-
-const BRAND_TARGETS = [
-  'paypal', 'google', 'microsoft', 'apple', 'netflix',
-  'amazon', 'facebook', 'instagram', 'whatsapp', 'binance',
-  'coinbase', 'chase', 'wellsfargo', 'bankofamerica'
-];
-
-const TRUSTED_DOMAINS = [
-  'google.com', 'github.com', 'microsoft.com', 'apple.com',
-  'jisuniversity.ac.in', 'linkedin.com', 'youtube.com', 'wikipedia.org',
-  'amazon.com', 'cloudflare.com', 'vercel.com'
-];
 
 /**
  * Drain up to maxBytes from response body and cancel stream to prevent memory exhaustion
@@ -165,7 +146,7 @@ async function inspectDNS(hostname) {
 
     dnsReport.aRecords = aRecords;
     dnsReport.aaaaRecords = aaaaRecords;
-    dnsReport.mxRecords = mxRecords.map(m => `${m.exchange} (pri: ${m.priority})`);
+    dnsReport.mxRecords = mxRecords.map((m) => `${m.exchange} (pri: ${m.priority})`);
     dnsReport.nsRecords = nsRecords;
     dnsReport.txtRecords = txtRecords.flat();
     dnsReport.resolved = aRecords.length > 0 || aaaaRecords.length > 0;
@@ -278,14 +259,17 @@ export async function inspectHTTP(initialUrl, { lookupFn, fetchFn = fetch } = {}
 }
 
 /**
- * Comprehensive Real-Time Inspection & Threat Scoring (SSRF-hardened)
+ * Comprehensive Real-Time Inspection & Threat Scoring
+ * Combines canonical heuristics with live SSRF-hardened DNS, TLS, and HTTP telemetry.
  */
 export async function performDeepScan(inputUrl) {
   // Pre-validate protocol, hostname, IP ranges, and DNS resolution before any probe
   const guard = await validateTargetForSSRF(inputUrl);
   const { parsed, hostname } = guard;
-  const rootDomain = getRootDomain(hostname);
   const tlsPort = parsed.port ? parseInt(parsed.port, 10) : 443;
+
+  // Deterministic canonical heuristic baseline
+  const heuristics = calculateRiskScore(parsed.href);
 
   // Run DNS always; only open TLS/HTTP sockets if DNS resolved to verified public IP(s)
   const [dnsData, sslData, httpData] = await Promise.all([
@@ -314,106 +298,58 @@ export async function performDeepScan(inputUrl) {
         })
   ]);
 
-  let score = 0;
-  const breakdown = [];
-  const notes = [];
+  const resolvedIp = dnsData.aRecords[0] || guard.ips[0] || 'Unresolved';
 
-  // Check Allowlist
-  const isTrusted = TRUSTED_DOMAINS.includes(rootDomain);
-  if (isTrusted) {
-    notes.push({ factor: 'Trusted Allowlist', detail: `${rootDomain} is an established global trusted authority.` });
+  if (heuristics.isTrustedBypass) {
     return {
       url: parsed.href,
       hostname,
       score: 0,
       riskLevel: 'CLEAN',
-      entropy: calculateEntropy(hostname),
+      entropy: heuristics.entropy,
       isHomograph: false,
-      ip: dnsData.aRecords[0] || guard.ips[0] || 'Unresolved',
+      ip: resolvedIp,
       sslData,
       dnsData,
       headersData: httpData,
       breakdown: [],
-      notes
+      notes: heuristics.notes
     };
   }
 
-  // 1. IP Hostname Penalty
-  const isIpv4 = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostname);
-  if (isIpv4) {
-    score += 45;
-    breakdown.push({ factor: 'Raw IP Hostname', value: '+45', severity: 'HIGH' });
-  }
+  let score = heuristics.score;
+  const breakdown = [...heuristics.breakdown];
+  const notes = [...heuristics.notes];
 
-  // 2. Embedded Authority (@)
-  if (parsed.username || inputUrl.includes('@')) {
-    score += 45;
-    breakdown.push({ factor: 'Embedded Authority Trick (@)', value: '+45', severity: 'HIGH' });
-  }
-
-  // 3. Homograph / Punycode
-  const isHomograph = detectHomograph(hostname);
-  if (isHomograph) {
-    score += 45;
-    breakdown.push({ factor: 'Punycode / Homograph Spoof', value: '+45', severity: 'CRITICAL' });
-  }
-
-  // 4. Entropy
-  const entropy = calculateEntropy(hostname);
-  if (entropy > 3.8) {
-    score += 35;
-    breakdown.push({ factor: 'High Shannon Entropy', value: '+35', severity: 'MEDIUM' });
-  }
-
-  // 5. Risky TLDs
-  const tldMatch = hostname.match(/\.[a-z0-9]+$/i);
-  if (tldMatch && RISKY_TLDS.has(tldMatch[0].toLowerCase())) {
-    score += 30;
-    breakdown.push({ factor: `High-Risk TLD (${tldMatch[0]})`, value: '+30', severity: 'MEDIUM' });
-  }
-
-  // 6. Brand Spoofing in Untrusted Domain
-  const brandMatch = BRAND_TARGETS.find(brand => {
-    const isPrimaryTarget = rootDomain.split('.')[0] === brand;
-    if (isPrimaryTarget) return false;
-    return hostname.includes(brand);
-  });
-  if (brandMatch) {
-    score += 40;
-    breakdown.push({ factor: `Target Brand Impersonation (${brandMatch})`, value: '+40', severity: 'CRITICAL' });
-  }
-
-  // 7. Live SSL Certificate Findings
+  // Layer live SSL/TLS telemetry findings
   if (!sslData.hasSSL) {
     score += 25;
     breakdown.push({ factor: 'Missing or Invalid SSL/TLS', value: '+25', severity: 'HIGH' });
-  } else {
-    if (sslData.isExpired) {
-      score += 35;
-      breakdown.push({ factor: 'Expired SSL Certificate', value: '+35', severity: 'CRITICAL' });
-    } else if (sslData.daysRemaining !== null && sslData.daysRemaining < 14) {
-      score += 15;
-      breakdown.push({ factor: `Expiring SSL Certificate (${sslData.daysRemaining} days left)`, value: '+15', severity: 'LOW' });
-    }
+  } else if (sslData.isExpired) {
+    score += 35;
+    breakdown.push({ factor: 'Expired SSL Certificate', value: '+35', severity: 'CRITICAL' });
+  } else if (sslData.daysRemaining !== null && sslData.daysRemaining < 14) {
+    score += 15;
+    breakdown.push({ factor: `Expiring SSL Certificate (${sslData.daysRemaining} days left)`, value: '+15', severity: 'LOW' });
   }
 
-  // 8. Live DNS Findings
+  // Layer live DNS telemetry findings
   if (!dnsData.resolved) {
     score += 20;
     breakdown.push({ factor: 'Unresolved DNS / Non-Existent Host', value: '+20', severity: 'MEDIUM' });
   }
 
-  // 9. Phishing Keywords
-  const sensitiveKeywords = ['login', 'verify', 'secure', 'banking', 'paypal', 'netflix', 'crypto', 'signin', 'auth', 'account-update'];
-  const lowerUrl = inputUrl.toLowerCase();
-  sensitiveKeywords.forEach(kw => {
-    if (lowerUrl.includes(kw)) {
-      score += 15;
-      breakdown.push({ factor: `Sensitive Phishing Keyword (${kw})`, value: '+15', severity: 'LOW' });
+  // Layer HTTP security header / redirect anomalies when online
+  if (httpData.online) {
+    if (httpData.redirected && httpData.redirectChain.length > 3) {
+      score += 10;
+      breakdown.push({ factor: `Multi-Hop Redirect Chain (${httpData.redirectChain.length - 1} hops)`, value: '+10', severity: 'LOW' });
     }
-  });
+    if (!httpData.securityHeaders?.hsts && parsed.protocol === 'https:') {
+      notes.push({ factor: 'HSTS Missing', detail: 'Strict-Transport-Security header is not enforced.' });
+    }
+  }
 
-  // Calculate Final Rating
   const finalScore = Math.min(Math.max(score, 0), 100);
   let riskLevel = 'CLEAN';
   if (finalScore >= 75) riskLevel = 'CRITICAL';
@@ -426,9 +362,9 @@ export async function performDeepScan(inputUrl) {
     hostname,
     score: finalScore,
     riskLevel,
-    entropy,
-    isHomograph,
-    ip: dnsData.aRecords[0] || guard.ips[0] || 'Unresolved',
+    entropy: heuristics.entropy,
+    isHomograph: heuristics.isHomograph,
+    ip: resolvedIp,
     sslData,
     dnsData,
     headersData: httpData,

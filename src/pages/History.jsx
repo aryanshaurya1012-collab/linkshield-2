@@ -1,48 +1,67 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Database, Search, Filter, Trash2, Download, 
+import {
+  Database, Search, Filter, Trash2, Download,
   ExternalLink, X, RefreshCw, Loader2
 } from 'lucide-react';
 import { api } from '../utils/api';
+import { sanitizeCsvCell } from '../utils/csv';
 
 export default function History() {
   const [scans, setScans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterRisk, setFilterRisk] = useState('ALL');
   const [selectedScan, setSelectedScan] = useState(null);
+  const requestIdRef = useRef(0);
   const navigate = useNavigate();
 
-  const loadScans = useCallback(async () => {
+  // Debounce search query by 300ms before triggering API request
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const loadScans = useCallback(async (queryText = debouncedSearch) => {
+    const currentRequestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const data = await api.getScans({
-        q: searchQuery,
+        q: queryText,
         risk: filterRisk
       });
-      setScans(data);
+      if (currentRequestId === requestIdRef.current) {
+        setScans(data);
+      }
     } catch (err) {
-      console.error('Failed to load scan history:', err);
+      if (currentRequestId === requestIdRef.current) {
+        console.error('Failed to load scan history:', err);
+      }
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [searchQuery, filterRisk]);
+  }, [debouncedSearch, filterRisk]);
 
   useEffect(() => {
-    loadScans();
-  }, [loadScans]);
+    loadScans(debouncedSearch);
+  }, [loadScans, debouncedSearch]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    loadScans();
+    setDebouncedSearch(searchQuery);
+    loadScans(searchQuery);
   };
 
   const handleDeleteScan = async (id, e) => {
     e.stopPropagation();
     try {
       await api.deleteScan(id);
-      setScans(prev => prev.filter(s => s.id !== id));
+      setScans((prev) => prev.filter((s) => s.id !== id));
       if (selectedScan?.id === id) setSelectedScan(null);
     } catch (err) {
       alert(err.message);
@@ -63,17 +82,17 @@ export default function History() {
   const exportCSV = () => {
     if (scans.length === 0) return;
     const headers = ['Timestamp', 'URL', 'Hostname', 'Threat Score', 'Risk Level', 'IP Address', 'Entropy'];
-    const rows = scans.map(s => [
-      `"${new Date(s.timestamp).toISOString()}"`,
-      `"${s.url.replace(/"/g, '""')}"`,
-      `"${s.hostname}"`,
-      s.score,
-      s.riskLevel,
-      `"${s.ip || 'Unresolved'}"`,
-      s.entropy?.toFixed(3) || 'N/A'
+    const rows = scans.map((s) => [
+      sanitizeCsvCell(new Date(s.timestamp).toISOString()),
+      sanitizeCsvCell(s.url),
+      sanitizeCsvCell(s.hostname),
+      sanitizeCsvCell(s.score),
+      sanitizeCsvCell(s.riskLevel),
+      sanitizeCsvCell(s.ip || 'Unresolved'),
+      sanitizeCsvCell(s.entropy?.toFixed(3) || 'N/A')
     ]);
 
-    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const csvContent = [headers.map(sanitizeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -124,7 +143,7 @@ export default function History() {
           )}
 
           <button
-            onClick={loadScans}
+            onClick={() => loadScans(debouncedSearch)}
             className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors border border-slate-700"
             title="Refresh logs"
           >

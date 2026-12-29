@@ -279,15 +279,6 @@ export function createLinkShieldServer({ verifyTokenFn } = {}) {
         const scanResult = await performDeepScan(targetUrl);
         const scanId = crypto.randomUUID();
 
-        // Ensure verified user row exists if authenticated
-        if (userId) {
-          db.prepare(`
-            INSERT INTO users (id, email, name, provider)
-            VALUES (?, ?, ?, 'clerk')
-            ON CONFLICT(id) DO NOTHING
-          `).run(userId, `${userId}@clerk.user`, 'Clerk Operator');
-        }
-
         // Persist under verified req.userId (or NULL for anonymous aggregate stats only)
         db.prepare(`
           INSERT INTO scans (id, user_id, url, hostname, score, risk_level, entropy, is_homograph, ip, ssl_data, dns_data, headers_data, breakdown, threat_notes)

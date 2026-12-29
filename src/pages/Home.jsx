@@ -1,35 +1,50 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { 
-  Shield, Search, ArrowRight, CheckCircle2, AlertTriangle, 
-  XCircle, Globe, Lock, Server, FileText, Database, ShieldAlert, 
-  ExternalLink, Loader2, Sparkles, Activity, Cpu, Layers, Check
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowRight, XCircle, Globe, Lock, Server,
+  ShieldAlert, Loader2, Sparkles, Activity
 } from 'lucide-react';
 import { api } from '../utils/api';
 
 const PRESETS = [
-  { label: 'Safe Portal', url: 'https://jisuniversity.ac.in/portal/student-login', type: 'clean' },
-  { label: 'High Entropy DGA', url: 'https://z9r2k7m4v9p1q6w8.google-services.net', type: 'warn' },
-  { label: 'Risky .top TLD', url: 'http://crypto-wallet-auth.top', type: 'high' },
-  { label: 'Critical Phish', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
-];
-
-const LIVE_TICKER = [
-  { domain: 'signin-auth-secure-paypal.xyz', status: 'CRITICAL', tag: 'Phishing Kit' },
-  { domain: 'google.com', status: 'CLEAN', tag: 'Verified Enterprise' },
-  { domain: 'crypto-wallet-auth.top', status: 'HIGH RISK', tag: 'Credential Drainer' },
-  { domain: 'github.com', status: 'CLEAN', tag: 'Verified Enterprise' },
-  { domain: 'appleid-verify-alert.cc', status: 'CRITICAL', tag: 'Impersonation' },
-  { domain: 'jisuniversity.ac.in', status: 'CLEAN', tag: 'Verified Education' },
+  { label: 'GitHub (Safe)', url: 'https://github.com', type: 'clean' },
+  { label: 'Cloudflare (Safe)', url: 'https://cloudflare.com', type: 'clean' },
+  { label: 'Sim Phish: High Entropy DGA', url: 'https://z9r2k7m4v9p1q6w8.example-relay.net', type: 'warn' },
+  { label: 'Sim Phish: Risky .top', url: 'http://crypto-wallet-auth.top', type: 'high' },
+  { label: 'Sim Phish: PayPal Spoof', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
 ];
 
 export default function Home({ user }) {
   const [url, setUrl] = useState('');
   const [isScanning, setIsScanning] = useState(false);
-  const [scanStep, setScanStep] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [stats, setStats] = useState(null);
+  const [tickerItems, setTickerItems] = useState([]);
   const navigate = useNavigate();
+
+  const loadTelemetry = useCallback(async () => {
+    try {
+      const [statsData, threatsData] = await Promise.all([
+        api.getStats(),
+        api.getThreats()
+      ]);
+      setStats(statsData);
+      setTickerItems(
+        threatsData.slice(0, 6).map((t) => ({
+          domain: t.domain,
+          status: t.risk_level,
+          tag: t.threat_type
+        }))
+      );
+    } catch {
+      // Keep clean empty baseline if backend telemetry isn't reachable yet
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTelemetry();
+  }, [loadTelemetry]);
 
   const handleScan = async (targetUrl) => {
     const trimmed = (targetUrl || url).trim();
@@ -40,24 +55,13 @@ export default function Home({ user }) {
     setResult(null);
 
     try {
-      setScanStep('Querying live DNS over TLS...');
-      await new Promise(r => setTimeout(r, 220));
-
-      setScanStep('Executing real-time TLS handshake & certificate audit...');
-      await new Promise(r => setTimeout(r, 250));
-
-      setScanStep('Auditing HTTP security headers & redirection chain...');
       const data = await api.scanUrl(trimmed);
-
-      setScanStep('Calculating Shannon entropy & heuristic risk score...');
-      await new Promise(r => setTimeout(r, 180));
-
       setResult(data);
+      loadTelemetry();
     } catch (err) {
       setError(err.message || 'Inspection failed. Target domain might be offline.');
     } finally {
       setIsScanning(false);
-      setScanStep('');
     }
   };
 
@@ -68,28 +72,40 @@ export default function Home({ user }) {
     return { color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30', label: 'CLEAN & SAFE' };
   };
 
+  const cleanRate = stats?.totalScans
+    ? `${Math.round((stats.cleanDomains / stats.totalScans) * 100)}%`
+    : '—';
+
   return (
     <div className="space-y-16 pb-16">
-      {/* Real-time Threat Ticker */}
+      {/* Real-time Threat Ticker fed from SQLite Threat Intel */}
       <div className="w-full overflow-hidden border-y border-slate-800/80 bg-slate-950/70 py-2.5 px-4 -mt-2 rounded-xl">
         <div className="flex items-center gap-6 overflow-x-auto no-scrollbar text-xs">
           <div className="flex items-center gap-2 text-emerald-400 font-mono text-[11px] font-bold shrink-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             LIVE RADAR:
           </div>
-          <div className="flex items-center gap-6 shrink-0">
-            {LIVE_TICKER.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
-                <span className="text-slate-400">{item.domain}</span>
-                <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                  item.status === 'CLEAN' ? 'badge-clean' : 'badge-critical'
-                }`}>
-                  {item.status}
-                </span>
-                <span className="text-slate-600">&bull;</span>
-              </div>
-            ))}
-          </div>
+          {tickerItems.length === 0 ? (
+            <span className="font-mono text-[11px] text-slate-500">
+              Awaiting threat feed telemetry...
+            </span>
+          ) : (
+            <div className="flex items-center gap-6 shrink-0">
+              {tickerItems.map((item, idx) => (
+                <div key={idx} className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
+                  <span className="text-slate-400">{item.domain}</span>
+                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
+                    item.status === 'CLEAN' ? 'badge-clean' :
+                    item.status === 'MEDIUM' || item.status === 'SUSPICIOUS' ? 'badge-suspicious' :
+                    'badge-critical'
+                  }`}>
+                    {item.status}
+                  </span>
+                  <span className="text-slate-600">&bull;</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -119,7 +135,7 @@ export default function Home({ user }) {
                 <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Enter URL to inspect (e.g. https://signin-paypal.com)..."
+                  placeholder="Enter URL to inspect (e.g. https://github.com)..."
                   value={url}
                   disabled={isScanning}
                   onChange={(e) => setUrl(e.target.value)}
@@ -148,7 +164,7 @@ export default function Home({ user }) {
 
             {/* Quick Test Vectors */}
             <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3.5 border-t border-slate-800/80 text-xs text-slate-400">
-              <span className="font-mono text-[11px] text-slate-500">Quick Test Vectors:</span>
+              <span className="font-mono text-[11px] text-slate-500">Sample Presets:</span>
               {PRESETS.map((p) => (
                 <button
                   key={p.label}
@@ -166,11 +182,10 @@ export default function Home({ user }) {
             </div>
           </div>
 
-          {/* Real-time step progress indicator */}
           {isScanning && (
             <div className="mt-3 flex items-center justify-center gap-2 p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-emerald-400 animate-in fade-in">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>{scanStep}</span>
+              <span>Executing live DNS, TLS &amp; heuristic inspection...</span>
             </div>
           )}
 
@@ -183,7 +198,7 @@ export default function Home({ user }) {
         </div>
       </div>
 
-      {/* Live Scan Verdict Banner (Displays immediately on homepage when scanned!) */}
+      {/* Live Scan Verdict Banner */}
       {result && (
         <div className="max-w-4xl mx-auto panel p-6 sm:p-8 border-slate-700 bg-slate-900/95 space-y-6 animate-in fade-in duration-300 rounded-2xl shadow-2xl">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-800">
@@ -257,23 +272,31 @@ export default function Home({ user }) {
         </div>
       )}
 
-      {/* Global Detection Statistics */}
+      {/* Real-Time Database Telemetry Cards */}
       <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
         <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">184,920+</div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">
+            {stats ? stats.totalScans : '0'}
+          </div>
           <div className="text-xs text-slate-400 mt-1 font-medium">URLs Analyzed</div>
         </div>
         <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">99.8%</div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">Phishing Accuracy</div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
+            {stats ? stats.threatsBlocked : '0'}
+          </div>
+          <div className="text-xs text-slate-400 mt-1 font-medium">High &amp; Critical Threats</div>
         </div>
         <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-sky-400">&lt; 120ms</div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">Mean Probe Latency</div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-sky-400">
+            {cleanRate}
+          </div>
+          <div className="text-xs text-slate-400 mt-1 font-medium">Clean Verdict Rate</div>
         </div>
         <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-white">SQLite</div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">Disk-Backed Storage</div>
+          <div className="text-2xl sm:text-3xl font-black font-mono text-white">
+            {stats?.totalScans ? `${stats.avgEntropy} H(X)` : '—'}
+          </div>
+          <div className="text-xs text-slate-400 mt-1 font-medium">Mean Entropy</div>
         </div>
       </div>
 
@@ -354,7 +377,7 @@ export default function Home({ user }) {
             </div>
             <h4 className="text-sm font-bold text-white">Active Network Probes</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Non-blocking asynchronous sockets execute live DNS queries, TLS handshakes, and HTTP header inspections in parallel.
+              SSRF-hardened asynchronous sockets execute live DNS queries, TLS handshakes, and manual-redirect HTTP header inspections.
             </p>
           </div>
 
@@ -364,7 +387,7 @@ export default function Home({ user }) {
             </div>
             <h4 className="text-sm font-bold text-white">Heuristic Scoring &amp; Storage</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Heuristic engine calculates threat risk score (0-100) and writes full forensic records into SQLite persistent storage.
+              Canonical heuristic engine computes threat risk score (0-100) and stores user-scoped forensic records in SQLite.
             </p>
           </div>
         </div>
@@ -375,7 +398,7 @@ export default function Home({ user }) {
         <div className="space-y-2 text-center sm:text-left">
           <h3 className="text-xl font-bold text-white">Ready for Persistent Historical Forensics?</h3>
           <p className="text-xs sm:text-sm text-slate-400 max-w-md">
-            Sign in with Google, Apple, or enterprise credentials to maintain audit trails and export forensic intelligence reports.
+            Sign in with Clerk (Google, Apple, or enterprise email) to maintain private audit trails and export CSV intelligence reports.
           </p>
         </div>
 

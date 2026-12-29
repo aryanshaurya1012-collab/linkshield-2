@@ -1,16 +1,17 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { 
-  Search, Globe, Lock, Server, FileText, CheckCircle2, 
+import {
+  Search, Globe, Lock, Server, FileText, CheckCircle2,
   XCircle, Copy, Check, RefreshCw, Loader2, ArrowRight, ShieldAlert, AlertTriangle
 } from 'lucide-react';
 import { api } from '../utils/api';
 
 const PRESETS = [
-  { label: 'Safe Portal', url: 'https://jisuniversity.ac.in/portal/student-login', type: 'clean' },
-  { label: 'High Entropy', url: 'https://z9r2k7m4v9p1q6w8.google-services.net', type: 'warn' },
-  { label: 'Risky TLD', url: 'http://crypto-wallet-auth.top', type: 'high' },
-  { label: 'Critical Phish', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
+  { label: 'GitHub (Safe)', url: 'https://github.com', type: 'clean' },
+  { label: 'Cloudflare (Safe)', url: 'https://cloudflare.com', type: 'clean' },
+  { label: 'Sim Phish: High Entropy DGA', url: 'https://z9r2k7m4v9p1q6w8.example-relay.net', type: 'warn' },
+  { label: 'Sim Phish: Risky .top', url: 'http://crypto-wallet-auth.top', type: 'high' },
+  { label: 'Sim Phish: PayPal Spoof', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
 ];
 
 export default function Scanner() {
@@ -22,28 +23,19 @@ export default function Scanner() {
   const [activeTab, setActiveTab] = useState('threats'); // threats, dns, ssl, headers
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState(null);
+  const lastAutoScannedRef = useRef(null);
 
   const executeScan = useCallback(async (targetUrl) => {
-    const trimmed = (targetUrl || url).trim();
+    const trimmed = (targetUrl || '').trim();
     if (!trimmed) return;
 
     setError(null);
     setIsScanning(true);
     setResult(null);
+    setScanStep('Running live DNS resolution, TLS handshake, HTTP headers & heuristic analysis...');
 
     try {
-      setScanStep('Querying live DNS over TLS...');
-      await new Promise(r => setTimeout(r, 200));
-
-      setScanStep('Executing TLS certificate handshake...');
-      await new Promise(r => setTimeout(r, 250));
-
-      setScanStep('Auditing HTTP redirection & security headers...');
       const data = await api.scanUrl(trimmed);
-
-      setScanStep('Synthesizing threat intelligence heuristic score...');
-      await new Promise(r => setTimeout(r, 200));
-
       setResult(data);
     } catch (err) {
       setError(err.message || 'Failed to complete URL forensic scan.');
@@ -51,11 +43,12 @@ export default function Scanner() {
       setIsScanning(false);
       setScanStep('');
     }
-  }, [url]);
+  }, []);
 
   useEffect(() => {
     const queryUrl = searchParams.get('url');
-    if (queryUrl) {
+    if (queryUrl && queryUrl !== lastAutoScannedRef.current) {
+      lastAutoScannedRef.current = queryUrl;
       setUrl(queryUrl);
       executeScan(queryUrl);
     }
@@ -63,7 +56,7 @@ export default function Scanner() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    executeScan();
+    executeScan(url);
   };
 
   const handleCopyReport = () => {
@@ -101,7 +94,7 @@ export default function Scanner() {
               <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Enter domain or URL (e.g. https://secure-bank-login.com)..."
+                placeholder="Enter domain or URL (e.g. https://github.com)..."
                 value={url}
                 disabled={isScanning}
                 onChange={(e) => setUrl(e.target.value)}
@@ -140,13 +133,14 @@ export default function Scanner() {
 
         {/* Preset Test Vectors */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-mono text-slate-400">Simulation Vectors:</span>
+          <span className="text-[11px] font-mono text-slate-400">Sample Presets:</span>
           {PRESETS.map((p) => (
             <button
               key={p.label}
               type="button"
               disabled={isScanning}
               onClick={() => {
+                lastAutoScannedRef.current = p.url;
                 setUrl(p.url);
                 executeScan(p.url);
               }}
@@ -157,7 +151,7 @@ export default function Scanner() {
           ))}
         </div>
 
-        {/* Loading Step Tracker */}
+        {/* Real Async Progress Indicator */}
         {isScanning && (
           <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-slate-950/80 border border-slate-800 text-xs font-mono text-emerald-400">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />

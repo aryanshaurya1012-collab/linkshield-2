@@ -27,7 +27,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.js', 'test/**/*.js', 'vite.config.js', 'src/utils/engine.test.js'],
+    files: ['server/**/*.js', 'test/**/*.js', 'shared/**/*.js', 'vite.config.js', 'src/utils/engine.test.js'],
     extends: [js.configs.recommended],
     languageOptions: {
       ecmaVersion: 'latest',

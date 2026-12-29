@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isBlockedIP, validateTargetForSSRF, SSRFError } from '../server/ssrfGuard.js';
 import { inspectHTTP } from '../server/inspector.js';
-import { createLinkShieldServer } from '../server/index.js';
-import { db } from '../server/db.js';
+
+// Force in-memory SQLite so running tests never creates or modifies linkshield.db
+process.env.DB_PATH = ':memory:';
+const { createLinkShieldServer } = await import('../server/index.js');
+const { db } = await import('../server/db.js');
 
 // Test Clerk token verifier stub mapping bearer tokens to verified Clerk subjects
 const mockVerifyToken = async (token) => {
@@ -258,8 +261,8 @@ test('Standalone API server enforces Clerk JWT auth, ownership, SSRF, CORS, body
   } finally {
     // Clean up test rows inserted during run
     db.prepare('DELETE FROM scans WHERE user_id IN (?, ?)').run('user_phase1_test_a', 'user_phase1_test_b');
-    db.prepare('DELETE FROM users WHERE id IN (?, ?)').run('user_phase1_test_a', 'user_phase1_test_b');
     db.prepare("DELETE FROM threat_intel WHERE domain LIKE '%.invalid-tld.xyz'").run();
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
 });

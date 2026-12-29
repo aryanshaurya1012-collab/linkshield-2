@@ -65,7 +65,7 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
     <BrowserRouter>
       <ScrollToTopOnNavigate />
       <div className="min-h-screen flex flex-col bg-[#080c14] text-slate-100 antialiased selection:bg-emerald-500/20 selection:text-emerald-300">
-        <Navbar user={user} isClerkConfigured={isClerkConfigured} />
+        <Navbar isClerkConfigured={isClerkConfigured} />
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <Routes>
@@ -94,15 +94,15 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
             {/* Clerk Authentication (Sign In & Sign Up) */}
             <Route
               path="/auth"
-              element={<Auth user={user} isClerkConfigured={isClerkConfigured} />}
+              element={<Auth isClerkConfigured={isClerkConfigured} />}
             />
             <Route
               path="/sign-in"
-              element={<Auth user={user} isClerkConfigured={isClerkConfigured} initialMode="sign-in" />}
+              element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-in" />}
             />
             <Route
               path="/sign-up"
-              element={<Auth user={user} isClerkConfigured={isClerkConfigured} initialMode="sign-up" />}
+              element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-up" />}
             />
 
             {/* Catch-all redirect to Home */}

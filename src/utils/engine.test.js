@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateRiskScore, extractHostname, getRootDomain, detectHomograph, calculateEntropy } from './engine.js';
+import {
+  calculateRiskScore,
+  extractHostname,
+  getRootDomain,
+  detectHomograph,
+  calculateEntropy
+} from './engine.js';
+import { calculateRiskScore as sharedCalculateRiskScore } from '../../shared/heuristics.js';
+import { performDeepScan } from '../../server/inspector.js';
 
 test('extractHostname parses URLs with and without protocol', () => {
   assert.equal(extractHostname('https://example.com/path'), 'example.com');
@@ -10,19 +18,45 @@ test('extractHostname parses URLs with and without protocol', () => {
 });
 
 test('getRootDomain supports multipart public suffixes and IPs', () => {
-  assert.equal(getRootDomain('portal.jisuniversity.ac.in'), 'jisuniversity.ac.in');
+  assert.equal(getRootDomain('portal.service.gov.uk'), 'service.gov.uk');
   assert.equal(getRootDomain('secure.login.example.co.uk'), 'example.co.uk');
   assert.equal(getRootDomain('api.github.com'), 'github.com');
   assert.equal(getRootDomain('portal.service.gov.au'), 'service.gov.au');
   assert.equal(getRootDomain('192.168.1.1'), '192.168.1.1');
 });
 
-test('trusted multipart domain is bypassed safely', () => {
-  const result = calculateRiskScore('https://portal.jisuniversity.ac.in/login');
+test('trusted domain is bypassed safely when clean', () => {
+  const result = calculateRiskScore('https://api.github.com/login');
   assert.equal(result.score, 0);
   assert.equal(result.breakdown.length, 0);
   assert.equal(result.isMalformed, false);
+  assert.equal(result.isTrustedBypass, true);
   assert.equal(result.notes[0]?.factor, 'Trusted Domain');
+});
+
+test('trusted domain with @ credential spoofing is NOT bypassed', () => {
+  const spoofedTarget = calculateRiskScore('https://github.com@evil-site.xyz/login');
+  assert.equal(spoofedTarget.isTrustedBypass, false);
+  assert.ok(spoofedTarget.breakdown.some((b) => b.factor.includes('Embedded Credentials')));
+  assert.ok(spoofedTarget.score >= 75);
+
+  const spoofedHost = calculateRiskScore('https://attacker@github.com/login');
+  assert.equal(spoofedHost.isTrustedBypass, false);
+  assert.ok(spoofedHost.breakdown.some((b) => b.factor.includes('Embedded Credentials')));
+  assert.ok(spoofedHost.score >= 45);
+});
+
+test('trusted domain with open redirect to untrusted domain is flagged', () => {
+  const result = calculateRiskScore('https://google.com/url?redirect=https://evil-login.xyz');
+  assert.equal(result.isTrustedBypass, false);
+  assert.ok(result.breakdown.some((b) => b.factor.includes('Suspicious Open Redirect')));
+  assert.ok(result.score >= 35);
+});
+
+test('benign words like author or riverbank do not trigger keyword false positives', () => {
+  const result = calculateRiskScore('https://blog.org/author/riverbank');
+  assert.equal(result.score, 0);
+  assert.equal(result.breakdown.length, 0);
 });
 
 test('punycode domains are flagged by homograph detector', () => {
@@ -41,34 +75,28 @@ test('malformed URL returns malformed marker without threat breakdown', () => {
 
 test('detects raw IP address hostname as a threat indicator', () => {
   const result = calculateRiskScore('http://192.168.1.1/admin/login');
-  assert.ok(result.breakdown.some(b => b.factor === 'Raw IP Address Hostname'));
+  assert.ok(result.breakdown.some((b) => b.factor === 'Raw IP Address Hostname'));
   assert.ok(result.score >= 45);
-});
-
-test('detects embedded authority / fake credential trick with @', () => {
-  const result = calculateRiskScore('http://google.com@evil-site.xyz/login');
-  assert.ok(result.breakdown.some(b => b.factor.includes('Embedded Credentials')));
-  assert.ok(result.score >= 70);
 });
 
 test('detects brand impersonation in untrusted domain subdomain', () => {
   const result = calculateRiskScore('https://paypal.verification-portal.net');
-  assert.ok(result.breakdown.some(b => b.factor.includes('Brand Spoofing Target')));
+  assert.ok(result.breakdown.some((b) => b.factor.includes('Brand Spoofing Target')));
 });
 
 test('detects URL shortener services', () => {
   const result = calculateRiskScore('https://bit.ly/3xY9kL');
-  assert.ok(result.breakdown.some(b => b.factor.includes('URL Shortener')));
+  assert.ok(result.breakdown.some((b) => b.factor.includes('URL Shortener')));
 });
 
 test('detects excessive hyphenation in malicious domain', () => {
   const result = calculateRiskScore('http://verify-bank-account-security-alert.org');
-  assert.ok(result.breakdown.some(b => b.factor.includes('Excessive Domain Hyphenation')));
+  assert.ok(result.breakdown.some((b) => b.factor.includes('Excessive Domain Hyphenation')));
 });
 
 test('detects high entropy and non-standard ports', () => {
   const result = calculateRiskScore('http://suspicious-dga-domain-site.com:8444/login');
-  assert.ok(result.breakdown.some(b => b.factor.includes('Non-Standard Port')));
+  assert.ok(result.breakdown.some((b) => b.factor.includes('Non-Standard Port')));
 });
 
 test('calculateEntropy correctly computes entropy values', () => {
@@ -77,4 +105,22 @@ test('calculateEntropy correctly computes entropy values', () => {
   const lowEntropy = calculateEntropy('google.com');
   const highEntropy = calculateEntropy('z9r2k7m4v9p1q6w8');
   assert.ok(highEntropy > lowEntropy);
+});
+
+test('shared/heuristics.js and server/inspector.js share consistent baseline heuristics', async () => {
+  const target = 'https://verify-paypal-account.invalid-tld.xyz';
+  const shared = sharedCalculateRiskScore(target);
+  const frontend = calculateRiskScore(target);
+  assert.deepEqual(frontend, shared);
+
+  const deep = await performDeepScan(target);
+  // Every canonical heuristic factor from shared engine must appear in deep scan breakdown
+  for (const item of shared.breakdown) {
+    assert.ok(
+      deep.breakdown.some((b) => b.factor === item.factor && b.value === item.value),
+      `Missing canonical factor ${item.factor} in performDeepScan`
+    );
+  }
+  assert.ok(deep.score >= shared.score);
+  assert.ok(deep.score <= 100);
 });
