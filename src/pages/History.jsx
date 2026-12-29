@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Database, Search, Filter, Trash2, Download,
-  ExternalLink, X, RefreshCw, Loader2
+  ExternalLink, X, RefreshCw, Loader2, Share2, Link2, Check
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { sanitizeCsvCell } from '../utils/csv';
@@ -14,6 +14,7 @@ export default function History() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterRisk, setFilterRisk] = useState('ALL');
   const [selectedScan, setSelectedScan] = useState(null);
+  const [copiedShareId, setCopiedShareId] = useState(null);
   const requestIdRef = useRef(0);
   const navigate = useNavigate();
 
@@ -66,6 +67,39 @@ export default function History() {
     } catch (err) {
       alert(err.message);
     }
+  };
+
+  const handleToggleShare = async (scan, e) => {
+    e?.stopPropagation();
+    try {
+      const nextPublic = !scan.isPublic;
+      const res = await api.shareScan(scan.id, nextPublic);
+      setScans((prev) =>
+        prev.map((item) =>
+          item.id === scan.id
+            ? { ...item, isPublic: res.isPublic, shareToken: res.shareToken }
+            : item
+        )
+      );
+      if (selectedScan?.id === scan.id) {
+        setSelectedScan((prev) => ({ ...prev, isPublic: res.isPublic, shareToken: res.shareToken }));
+      }
+      if (res.isPublic && res.sharePath) {
+        navigator.clipboard.writeText(`${window.location.origin}${res.sharePath}`);
+        setCopiedShareId(scan.id);
+        setTimeout(() => setCopiedShareId(null), 2000);
+      }
+    } catch (err) {
+      alert(err.message || 'Failed to update share settings');
+    }
+  };
+
+  const handleCopyShareLink = (scan, e) => {
+    e?.stopPropagation();
+    if (!scan.shareToken) return;
+    navigator.clipboard.writeText(`${window.location.origin}/report/${scan.shareToken}`);
+    setCopiedShareId(scan.id);
+    setTimeout(() => setCopiedShareId(null), 2000);
   };
 
   const handleClearAll = async () => {
@@ -238,6 +272,35 @@ export default function History() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  {scan.isPublic && scan.shareToken ? (
+                    <>
+                      <button
+                        onClick={(e) => handleCopyShareLink(scan, e)}
+                        className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-medium transition-colors"
+                        title="Copy public permalink"
+                      >
+                        {copiedShareId === scan.id ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                        {copiedShareId === scan.id ? 'Copied' : 'Copy Link'}
+                      </button>
+                      <button
+                        onClick={(e) => handleToggleShare(scan, e)}
+                        className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition-colors"
+                        title="Disable public link"
+                      >
+                        Unshare
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={(e) => handleToggleShare(scan, e)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition-colors"
+                      title="Generate shareable permalink"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      Share
+                    </button>
+                  )}
+
                   <button
                     onClick={() => navigate(`/scanner?url=${encodeURIComponent(scan.url)}`)}
                     className="flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-medium transition-colors"
@@ -314,7 +377,17 @@ export default function History() {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+            <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-800">
+              <button
+                onClick={(e) => handleToggleShare(selectedScan, e)}
+                className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors border ${
+                  selectedScan.isPublic
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                }`}
+              >
+                {selectedScan.isPublic ? 'Make Private (Unshare)' : 'Share Public Permalink'}
+              </button>
               <button
                 onClick={() => {
                   navigate(`/scanner?url=${encodeURIComponent(selectedScan.url)}`);

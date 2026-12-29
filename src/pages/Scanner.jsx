@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Search, Globe, Lock, Server, FileText, CheckCircle2,
   XCircle, Copy, Check, RefreshCw, Loader2, ArrowRight,
-  ShieldAlert, AlertTriangle, Calendar, Radar, GitFork
+  ShieldAlert, AlertTriangle, Calendar, Radar, GitFork, Share2, Link2
 } from 'lucide-react';
 import { api } from '../utils/api';
 
@@ -41,7 +41,7 @@ function formatIsoDate(dateStr) {
   return Number.isNaN(parsed.getTime()) ? dateStr : parsed.toLocaleDateString();
 }
 
-export default function Scanner() {
+export default function Scanner({ user }) {
   const [searchParams] = useSearchParams();
   const [url, setUrl] = useState('');
   const [isScanning, setIsScanning] = useState(false);
@@ -49,6 +49,8 @@ export default function Scanner() {
   const [result, setResult] = useState(null);
   const [activeTab, setActiveTab] = useState('threats'); // threats, dns, ssl, headers
   const [copied, setCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [error, setError] = useState(null);
   const lastAutoScannedRef = useRef(null);
 
@@ -92,6 +94,26 @@ export default function Scanner() {
     navigator.clipboard.writeText(reportText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleToggleShare = async () => {
+    if (!result?.id || !user || sharing) return;
+    setSharing(true);
+    try {
+      const nextPublic = !result.isPublic;
+      const res = await api.shareScan(result.id, nextPublic);
+      setResult((prev) => ({ ...prev, isPublic: res.isPublic, shareToken: res.shareToken }));
+      if (res.isPublic && res.sharePath) {
+        const fullShareUrl = `${window.location.origin}${res.sharePath}`;
+        navigator.clipboard.writeText(fullShareUrl);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2500);
+      }
+    } catch (err) {
+      setError(err.message || 'Unable to update sharing preferences.');
+    } finally {
+      setSharing(false);
+    }
   };
 
   const getScoreBadge = (score) => {
@@ -272,6 +294,20 @@ export default function Scanner() {
                   <RefreshCw className="w-3.5 h-3.5" />
                   Re-Inspect
                 </button>
+                {user && result.id && (
+                  <button
+                    onClick={handleToggleShare}
+                    disabled={sharing}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg transition-colors border ${
+                      result.isPublic
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                        : 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border-slate-700'
+                    }`}
+                  >
+                    {result.isPublic ? <Link2 className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+                    {shareCopied ? 'Link Copied!' : result.isPublic ? 'Shared (Unshare)' : 'Share Report'}
+                  </button>
+                )}
               </div>
             </div>
           </div>

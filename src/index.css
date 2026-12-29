@@ -166,3 +166,52 @@
   border: 1px solid #334155 !important;
   color: #f8fafc !important;
 }
+
+/* ==========================================================================
+   Clean PDF / Print Report Styling
+   ========================================================================== */
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .panel,
+  .panel-interactive {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    color: #0f172a !important;
+    break-inside: avoid;
+  }
+
+  h1, h2, h3, h4, strong, th {
+    color: #0f172a !important;
+  }
+
+  p, span, td, div {
+    color: #1e293b !important;
+  }
+
+  .badge-clean {
+    background-color: #dcfce7 !important;
+    color: #166534 !important;
+    border-color: #86efac !important;
+  }
+
+  .badge-suspicious {
+    background-color: #fef3c7 !important;
+    color: #92400e !important;
+    border-color: #fcd34d !important;
+  }
+
+  .badge-critical {
+    background-color: #fee2e2 !important;
+    color: #991b1b !important;
+    border-color: #fca5a5 !important;
+  }
+}

@@ -1,24 +1,30 @@
 import React from 'react';
 import { NavLink, Link } from 'react-router-dom';
-import { Shield, Home, Search, Database, LayoutDashboard, History, KeyRound } from 'lucide-react';
+import {
+  Shield, Home, Search, Layers, Bell, Code2,
+  Database, LayoutDashboard, History, KeyRound
+} from 'lucide-react';
 import { Show, SignInButton, SignUpButton, UserButton } from '@clerk/react';
 import { dark } from '@clerk/themes';
 
-export default function Navbar({ isClerkConfigured }) {
+export default function Navbar({ isClerkConfigured, unreadAlerts = 0 }) {
   const navItems = [
     { to: '/', label: 'Home', icon: Home },
     { to: '/scanner', label: 'Scanner', icon: Search },
+    { to: '/bulk', label: 'Bulk Scan', icon: Layers },
+    { to: '/watchlist', label: 'Watchlist', icon: Bell, badge: unreadAlerts },
     { to: '/intel', label: 'Threat Intel', icon: Database },
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/history', label: 'Audit Logs', icon: History },
+    { to: '/developer', label: 'API', icon: Code2 },
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#080c14]/95 border-b border-slate-800/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full bg-[#080c14]/95 border-b border-slate-800/80 backdrop-blur-xl print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo & Platform Name */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <NavLink to="/" className="flex items-center gap-2.5 group">
               <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl group-hover:border-emerald-500/40 transition-colors shadow-sm">
                 <Shield className="w-5 h-5 text-emerald-400" />
@@ -27,25 +33,16 @@ export default function Navbar({ isClerkConfigured }) {
                 <span className="text-base font-bold tracking-tight text-white flex items-center gap-1.5">
                   LinkShield
                   <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">
-                    Clerk v3
+                    SOC v4
                   </span>
                 </span>
-                <p className="text-[10px] text-slate-400 font-medium -mt-0.5">Threat Intel &amp; Phishing Defense</p>
+                <p className="text-[10px] text-slate-400 font-medium -mt-0.5 hidden sm:block">Threat Intel &amp; Phishing Defense</p>
               </div>
             </NavLink>
-
-            {/* Engine Live Ping Indicator */}
-            <div className="hidden lg:flex items-center gap-2 ml-5 pl-5 border-l border-slate-800">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="text-xs font-mono text-slate-400 font-medium">Clerk Auth Active</span>
-            </div>
           </div>
 
           {/* Center Navigation Links */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               return (
@@ -54,22 +51,27 @@ export default function Navbar({ isClerkConfigured }) {
                   to={item.to}
                   end={item.to === '/'}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    `flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all relative ${
                       isActive
                         ? 'bg-slate-800/90 text-white shadow-sm border border-slate-700/80'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                     }`
                   }
                 >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                  {item.badge > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 text-[10px] font-mono font-bold rounded-full bg-rose-500 text-white leading-tight">
+                      {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
           </nav>
 
           {/* Right Actions / Clerk User Profile */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             {isClerkConfigured ? (
               <>
                 <Show when="signed-in">
@@ -122,8 +124,8 @@ export default function Navbar({ isClerkConfigured }) {
         </div>
       </div>
 
-      {/* Mobile Sub Navigation Bar */}
-      <div className="md:hidden flex items-center justify-around py-2 border-t border-slate-800 bg-[#080c14]/95">
+      {/* Tablet / Mobile Sub Navigation Bar */}
+      <div className="lg:hidden flex items-center justify-around gap-1 px-2 py-2 border-t border-slate-800 bg-[#080c14]/95 overflow-x-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -132,12 +134,19 @@ export default function Navbar({ isClerkConfigured }) {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors ${
+                `flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium transition-colors shrink-0 relative ${
                   isActive ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`
               }
             >
-              <Icon className="w-4 h-4" />
+              <div className="relative">
+                <Icon className="w-4 h-4" />
+                {item.badge > 0 && (
+                  <span className="absolute -top-1 -right-2 px-1 text-[9px] font-mono font-bold rounded-full bg-rose-500 text-white">
+                    {item.badge}
+                  </span>
+                )}
+              </div>
               {item.label}
             </NavLink>
           );

@@ -1,14 +1,18 @@
-import React, { useEffect, useLayoutEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useUser, useAuth } from '@clerk/react';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import Scanner from './pages/Scanner';
+import BulkScanner from './pages/BulkScanner';
+import Watchlist from './pages/Watchlist';
+import DeveloperApi from './pages/DeveloperApi';
+import SharedReport from './pages/SharedReport';
 import History from './pages/History';
 import ThreatIntel from './pages/ThreatIntel';
 import Auth from './pages/Auth';
-import { setAuthTokenGetter } from './utils/api';
+import { api, setAuthTokenGetter } from './utils/api';
 
 const ScrollToTopOnNavigate = () => {
   const { pathname } = useLocation();
@@ -49,7 +53,7 @@ const ClerkAuthGate = ({ children }) => {
   return children;
 };
 
-function AppShell({ user, isLoaded, isClerkConfigured }) {
+function AppShell({ user, isLoaded, isClerkConfigured, unreadAlerts, onUnreadChange }) {
   if (!isLoaded) {
     return (
       <div className="min-h-screen bg-[#080c14] flex items-center justify-center text-slate-400 font-mono text-xs">
@@ -65,7 +69,7 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
     <BrowserRouter>
       <ScrollToTopOnNavigate />
       <div className="min-h-screen flex flex-col bg-[#080c14] text-slate-100 antialiased selection:bg-emerald-500/20 selection:text-emerald-300">
-        <Navbar isClerkConfigured={isClerkConfigured} />
+        <Navbar isClerkConfigured={isClerkConfigured} unreadAlerts={unreadAlerts} />
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <Routes>
@@ -73,7 +77,17 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
             <Route path="/" element={<Home user={user} />} />
 
             {/* Deep Forensic URL Scanner Suite */}
-            <Route path="/scanner" element={<Scanner />} />
+            <Route path="/scanner" element={<Scanner user={user} />} />
+
+            {/* Bulk SSE URL Scanner (Protected) */}
+            <Route
+              path="/bulk"
+              element={
+                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+                  <BulkScanner />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Global Threat Intelligence & IOC Registry */}
             <Route path="/intel" element={<ThreatIntel />} />
@@ -81,7 +95,27 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
             {/* SOC Operational Overview */}
             <Route path="/dashboard" element={<Dashboard key={user?.id || 'anon'} />} />
 
-            {/* Persistent Historical Audits (Clerk User ID verified server-side) */}
+            {/* Scheduled Watchlist & Alerts (Protected) */}
+            <Route
+              path="/watchlist"
+              element={
+                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+                  <Watchlist key={user?.id || 'anon'} onUnreadChange={onUnreadChange} />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Developer API Keys & Docs (Protected) */}
+            <Route
+              path="/developer"
+              element={
+                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+                  <DeveloperApi key={user?.id || 'anon'} />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Persistent Historical Audits (Protected) */}
             <Route
               path="/history"
               element={
@@ -90,6 +124,9 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
                 </ProtectedRoute>
               }
             />
+
+            {/* Opt-In Public Shareable Scan Report */}
+            <Route path="/report/:shareToken" element={<SharedReport />} />
 
             {/* Clerk Authentication (Sign In & Sign Up) */}
             <Route
@@ -110,7 +147,7 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
           </Routes>
         </main>
 
-        <footer className="border-t border-slate-800/80 bg-[#080c14]/90 py-8 text-xs text-slate-400">
+        <footer className="border-t border-slate-800/80 bg-[#080c14]/90 py-8 text-xs text-slate-400 print:hidden">
           <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <span className="font-bold text-slate-200">LinkShield Enterprise</span>
@@ -135,12 +172,26 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
 
 function ClerkAppContent({ isClerkConfigured }) {
   const { user: clerkUser, isLoaded } = useUser();
-  const { getToken } = useAuth();
+  const { getToken, isSignedIn } = useAuth();
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
 
   useLayoutEffect(() => {
     setAuthTokenGetter(() => getToken());
     return () => setAuthTokenGetter(null);
   }, [getToken]);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) {
+      return undefined;
+    }
+    let active = true;
+    api.getAlerts()
+      .then((res) => {
+        if (active) setUnreadAlerts(res.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isLoaded, isSignedIn, clerkUser?.id]);
 
   const user = clerkUser ? {
     id: clerkUser.id,
@@ -149,7 +200,15 @@ function ClerkAppContent({ isClerkConfigured }) {
     avatar: clerkUser.imageUrl,
   } : null;
 
-  return <AppShell user={user} isLoaded={isLoaded} isClerkConfigured={isClerkConfigured} />;
+  return (
+    <AppShell
+      user={user}
+      isLoaded={isLoaded}
+      isClerkConfigured={isClerkConfigured}
+      unreadAlerts={isSignedIn ? unreadAlerts : 0}
+      onUnreadChange={setUnreadAlerts}
+    />
+  );
 }
 
 function StandbyAppContent({ isClerkConfigured }) {
@@ -157,7 +216,15 @@ function StandbyAppContent({ isClerkConfigured }) {
     setAuthTokenGetter(null);
   }, []);
 
-  return <AppShell user={null} isLoaded={true} isClerkConfigured={isClerkConfigured} />;
+  return (
+    <AppShell
+      user={null}
+      isLoaded={true}
+      isClerkConfigured={isClerkConfigured}
+      unreadAlerts={0}
+      onUnreadChange={() => {}}
+    />
+  );
 }
 
 export default function App({ isClerkConfigured }) {

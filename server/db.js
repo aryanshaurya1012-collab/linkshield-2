@@ -26,6 +26,8 @@ export function createDatabase(customPath) {
       content_signals TEXT,
       breakdown TEXT,
       threat_notes TEXT,
+      is_public INTEGER DEFAULT 0,
+      share_token TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -38,9 +40,50 @@ export function createDatabase(customPath) {
       reported_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS api_keys (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      key_prefix TEXT NOT NULL,
+      key_hash TEXT NOT NULL UNIQUE,
+      last_used_at DATETIME,
+      revoked_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS watchlist (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      label TEXT,
+      interval_minutes INTEGER DEFAULT 1440,
+      webhook_url TEXT,
+      last_score INTEGER,
+      last_risk_level TEXT,
+      last_checked_at DATETIME,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS alerts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      watchlist_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      previous_risk TEXT,
+      new_risk TEXT NOT NULL,
+      previous_score INTEGER,
+      new_score INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      is_read INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_scans_user_created ON scans(user_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_scans_created ON scans(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_threat_domain ON threat_intel(domain);
+    CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+    CREATE INDEX IF NOT EXISTS idx_watchlist_user ON watchlist(user_id);
+    CREATE INDEX IF NOT EXISTS idx_alerts_user ON alerts(user_id, is_read, created_at DESC);
   `);
 
   // Idempotent migration: strip legacy FOREIGN KEY from existing scans table if present
@@ -73,16 +116,25 @@ export function createDatabase(customPath) {
     `);
   }
 
-  // Idempotent column migration for Phase 3 telemetry columns
+  // Idempotent column migration for Phase 3 & Phase 4 scan columns
   const existingCols = new Set(
     database.prepare('PRAGMA table_info(scans)').all().map((c) => c.name)
   );
-  const phase3Columns = ['rdap_data', 'threat_feeds_data', 'redirect_chain', 'content_signals'];
-  for (const col of phase3Columns) {
+  const additionalColumns = [
+    ['rdap_data', 'TEXT'],
+    ['threat_feeds_data', 'TEXT'],
+    ['redirect_chain', 'TEXT'],
+    ['content_signals', 'TEXT'],
+    ['is_public', 'INTEGER DEFAULT 0'],
+    ['share_token', 'TEXT']
+  ];
+  for (const [col, definition] of additionalColumns) {
     if (!existingCols.has(col)) {
-      database.exec(`ALTER TABLE scans ADD COLUMN ${col} TEXT;`);
+      database.exec(`ALTER TABLE scans ADD COLUMN ${col} ${definition};`);
     }
   }
+
+  database.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_scans_share_token ON scans(share_token);');
 
   // Seed default known IOCs (Indicators of Compromise) if empty
   const countRow = database.prepare('SELECT COUNT(*) as cnt FROM threat_intel').get();
