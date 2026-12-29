@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search, Globe, Lock, Server, FileText, CheckCircle2,
-  XCircle, Copy, Check, RefreshCw, Loader2, ArrowRight, ShieldAlert, AlertTriangle
+  XCircle, Copy, Check, RefreshCw, Loader2, ArrowRight,
+  ShieldAlert, AlertTriangle, Calendar, Radar, GitFork
 } from 'lucide-react';
 import { api } from '../utils/api';
 
@@ -13,6 +14,32 @@ const PRESETS = [
   { label: 'Sim Phish: Risky .top', url: 'http://crypto-wallet-auth.top', type: 'high' },
   { label: 'Sim Phish: PayPal Spoof', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
 ];
+
+const FEED_LABELS = [
+  { key: 'openphish', label: 'OpenPhish' },
+  { key: 'urlhaus', label: 'URLhaus' },
+  { key: 'googleSafeBrowsing', label: 'Google Safe Browsing' },
+  { key: 'virusTotal', label: 'VirusTotal' }
+];
+
+function getFeedStatusPill(feed) {
+  if (!feed || feed.status === 'disabled') {
+    return { cls: 'badge-neutral', text: 'KEY NOT SET' };
+  }
+  if (feed.status === 'matched') {
+    return { cls: 'badge-critical', text: 'MATCHED' };
+  }
+  if (feed.status === 'unavailable') {
+    return { cls: 'badge-suspicious', text: 'UNAVAILABLE' };
+  }
+  return { cls: 'badge-clean', text: 'CLEAN' };
+}
+
+function formatIsoDate(dateStr) {
+  if (!dateStr) return 'Unavailable';
+  const parsed = new Date(dateStr);
+  return Number.isNaN(parsed.getTime()) ? dateStr : parsed.toLocaleDateString();
+}
 
 export default function Scanner() {
   const [searchParams] = useSearchParams();
@@ -32,7 +59,7 @@ export default function Scanner() {
     setError(null);
     setIsScanning(true);
     setResult(null);
-    setScanStep('Running live DNS resolution, TLS handshake, HTTP headers & heuristic analysis...');
+    setScanStep('Running live DNS, TLS, RDAP, threat feeds & content analysis...');
 
     try {
       const data = await api.scanUrl(trimmed);
@@ -74,6 +101,23 @@ export default function Scanner() {
     return { color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30', label: 'CLEAN & SAFE' };
   };
 
+  const rdapData = result?.rdapData || null;
+  const threatFeedsData = result?.threatFeedsData || null;
+  const redirectChain = Array.isArray(result?.redirectChain)
+    ? result.redirectChain
+    : (Array.isArray(result?.headersData?.redirectChain) ? result.headersData.redirectChain : []);
+  const contentSignals = result?.contentSignals || result?.headersData?.contentSignals || null;
+
+  const domainAgeDays = rdapData?.domainAgeDays;
+  const ageHighlightClass =
+    domainAgeDays === null || domainAgeDays === undefined
+      ? 'text-slate-400'
+      : domainAgeDays < 14
+      ? 'text-rose-400'
+      : domainAgeDays < 30
+      ? 'text-amber-400'
+      : 'text-emerald-400';
+
   return (
     <div className="space-y-6">
       {/* Target Input Section */}
@@ -84,7 +128,7 @@ export default function Scanner() {
             Live Forensic URL Inspector
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Perform real-time DNS resolution, SSL/TLS validation, security header analysis, and Shannon entropy calculations.
+            Perform real-time DNS (SPF/DMARC/CAA), SSL/TLS SAN verification, RDAP domain age checks, threat feed lookups, and HTML inspection.
           </p>
         </div>
 
@@ -232,6 +276,167 @@ export default function Scanner() {
             </div>
           </div>
 
+          {/* Telemetry Cards Row: External Feeds, RDAP Domain Age, DNS Security & Content Signals */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* 1. External Threat Feeds Card */}
+            <div className="panel p-5 space-y-3 border-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Radar className="w-4 h-4 text-emerald-400" />
+                  External Threat Feeds
+                </h3>
+                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                  threatFeedsData?.matched ? 'badge-critical' : 'badge-clean'
+                }`}>
+                  {threatFeedsData ? (threatFeedsData.matched ? 'ALERT' : 'CLEAR') : 'LEGACY'}
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs font-mono">
+                {FEED_LABELS.map(({ key, label }) => {
+                  const feed = threatFeedsData?.feeds?.[key];
+                  const pill = getFeedStatusPill(feed);
+                  return (
+                    <div key={key} className="flex items-center justify-between py-1">
+                      <span className="text-slate-300 font-sans">{label}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${pill.cls}`}>
+                        {pill.text}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Domain Age & Registrar (RDAP) Card */}
+            <div className="panel p-5 space-y-3 border-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-sky-400" />
+                  Domain Age &amp; RDAP
+                </h3>
+                <span className={`text-xs font-mono font-bold ${ageHighlightClass}`}>
+                  {domainAgeDays !== null && domainAgeDays !== undefined
+                    ? `${domainAgeDays} days old`
+                    : 'Age N/A'}
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs font-mono">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400 font-sans">Registrar:</span>
+                  <span className="text-slate-200 truncate max-w-[180px]" title={rdapData?.registrar || ''}>
+                    {rdapData?.registrar || 'Unavailable'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400 font-sans">Registered:</span>
+                  <span className="text-slate-200">{formatIsoDate(rdapData?.registrationDate)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-400 font-sans">Expires:</span>
+                  <span className="text-slate-200">{formatIsoDate(rdapData?.expirationDate)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. DNS Security & Page Signals Card */}
+            <div className="panel p-5 space-y-3 border-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 text-amber-400" />
+                  DNS Security &amp; Page Signals
+                </h3>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                <span className={`px-2 py-0.5 rounded border font-bold ${
+                  result.dnsData?.spf?.hasSpf ? 'badge-clean' : 'badge-neutral'
+                }`}>
+                  SPF: {result.dnsData?.spf?.hasSpf ? 'PRESENT' : 'ABSENT'}
+                </span>
+                <span className={`px-2 py-0.5 rounded border font-bold ${
+                  result.dnsData?.dmarc?.hasDmarc ? 'badge-clean' : 'badge-neutral'
+                }`}>
+                  DMARC: {result.dnsData?.dmarc?.hasDmarc
+                    ? (result.dnsData.dmarc.policy ? result.dnsData.dmarc.policy.toUpperCase() : 'PRESENT')
+                    : 'ABSENT'}
+                </span>
+                <span className={`px-2 py-0.5 rounded border font-bold ${
+                  result.dnsData?.caa?.hasCaa ? 'badge-clean' : 'badge-neutral'
+                }`}>
+                  CAA: {result.dnsData?.caa?.hasCaa ? 'ENFORCED' : 'ABSENT'}
+                </span>
+              </div>
+
+              <div className="space-y-1.5 text-xs pt-1">
+                <div className="text-slate-400 truncate">
+                  Title:{' '}
+                  <span className="text-slate-200 font-medium">
+                    {contentSignals?.title || 'None / Unavailable'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                  {contentSignals?.hasPasswordForm && (
+                    <span className="px-2 py-0.5 rounded border badge-critical font-bold">
+                      PASSWORD FORM
+                    </span>
+                  )}
+                  {contentSignals?.externalFormAction && (
+                    <span className="px-2 py-0.5 rounded border badge-critical font-bold">
+                      EXTERNAL POST: {contentSignals.externalFormAction}
+                    </span>
+                  )}
+                  {contentSignals?.hasMetaRefresh && (
+                    <span className="px-2 py-0.5 rounded border badge-suspicious font-bold">
+                      META REFRESH
+                    </span>
+                  )}
+                  {contentSignals?.brandTitleMismatch && (
+                    <span className="px-2 py-0.5 rounded border badge-critical font-bold">
+                      TITLE SPOOFS: {contentSignals.brandTitleMismatch.toUpperCase()}
+                    </span>
+                  )}
+                  {contentSignals &&
+                    !contentSignals.hasPasswordForm &&
+                    !contentSignals.hasMetaRefresh &&
+                    !contentSignals.brandTitleMismatch && (
+                    <span className="px-2 py-0.5 rounded border badge-clean font-bold">
+                      NO SUSPICIOUS HTML SIGNALS
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Redirect Chain Card (shown whenever redirectChain.length > 1) */}
+          {redirectChain.length > 1 && (
+            <div className="panel p-5 space-y-3 border-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                  <GitFork className="w-4 h-4 text-sky-400" />
+                  HTTP Redirect Chain ({redirectChain.length - 1} hops)
+                </h3>
+              </div>
+              <div className="space-y-2 text-xs font-mono">
+                {redirectChain.map((hop, idx) => {
+                  const hopUrl = typeof hop === 'string' ? hop : hop.url;
+                  const hopStatus = typeof hop === 'object' && hop.status ? hop.status : 'HOP';
+                  const stepNum = typeof hop === 'object' && hop.step ? hop.step : idx + 1;
+                  return (
+                    <div key={idx} className="flex items-center gap-3 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold shrink-0">
+                        #{stepNum} &bull; {hopStatus}
+                      </span>
+                      <span className="text-slate-200 break-all">{hopUrl}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Detailed Forensic Inspector Tabs */}
           <div className="panel overflow-hidden">
             {/* Tab Bar */}
@@ -309,7 +514,7 @@ export default function Scanner() {
                     <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between">
                       <div>
                         <span className="text-xs font-medium text-slate-300 block">Homograph / Punycode Check</span>
-                        <p className="text-[11px] text-slate-400 mt-0.5">Detects deceptive Cyrillic or Unicode lookalikes</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">Detects punycode &amp; mixed-script Unicode confusables</p>
                       </div>
                       <span className={`text-xs font-mono font-bold px-2.5 py-1 rounded border ${
                         result.isHomograph ? 'badge-critical' : 'badge-clean'
@@ -348,6 +553,37 @@ export default function Scanner() {
               {/* TAB 2: LIVE DNS RECORDS */}
               {activeTab === 'dns' && (
                 <div className="space-y-4 font-mono text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
+                      <span className="text-slate-400 block">SPF Policy:</span>
+                      <span className={result.dnsData?.spf?.hasSpf ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
+                        {result.dnsData?.spf?.hasSpf ? 'Configured' : 'Not Found'}
+                      </span>
+                      {result.dnsData?.spf?.record && (
+                        <p className="text-[10px] text-slate-400 break-all pt-1">{result.dnsData.spf.record}</p>
+                      )}
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
+                      <span className="text-slate-400 block">DMARC Policy:</span>
+                      <span className={result.dnsData?.dmarc?.hasDmarc ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
+                        {result.dnsData?.dmarc?.hasDmarc
+                          ? `Enforced (${result.dnsData.dmarc.policy || 'valid'})`
+                          : 'Not Found'}
+                      </span>
+                      {result.dnsData?.dmarc?.record && (
+                        <p className="text-[10px] text-slate-400 break-all pt-1">{result.dnsData.dmarc.record}</p>
+                      )}
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
+                      <span className="text-slate-400 block">CAA Records:</span>
+                      <span className={result.dnsData?.caa?.hasCaa ? 'text-emerald-400 font-bold' : 'text-slate-500'}>
+                        {result.dnsData?.caa?.hasCaa ? result.dnsData.caa.records.join(', ') : 'Not Restricted'}
+                      </span>
+                    </div>
+                  </div>
+
                   <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800">
                     <span className="text-slate-400 block mb-1">A Records (IPv4):</span>
                     {result.dnsData?.aRecords?.length > 0 ? (
@@ -400,8 +636,13 @@ export default function Scanner() {
                       </div>
 
                       <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
-                        <span className="text-slate-400 block">Subject / Common Name:</span>
+                        <span className="text-slate-400 block">Subject / Chain Trust:</span>
                         <span className="text-white font-bold text-sm">{result.sslData.subject}</span>
+                        <span className={`block text-[11px] ${result.sslData.valid ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {result.sslData.valid
+                            ? 'Trusted CA Chain'
+                            : (result.sslData.selfSigned ? 'Self-Signed / Untrusted Chain' : (result.sslData.authorizationError || 'Untrusted'))}
+                        </span>
                       </div>
 
                       <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
@@ -415,8 +656,13 @@ export default function Scanner() {
                       </div>
 
                       <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
-                        <span className="text-slate-400 block">Protocol &amp; Cipher Suite:</span>
-                        <span className="text-slate-200 font-bold">{result.sslData.protocol} ({result.sslData.cipher})</span>
+                        <span className="text-slate-400 block">Protocol, Cipher &amp; SAN Match:</span>
+                        <span className="text-slate-200 font-bold block">{result.sslData.protocol} ({result.sslData.cipher})</span>
+                        {result.sslData.sanMatch !== null && result.sslData.sanMatch !== undefined && (
+                          <span className={`text-[11px] ${result.sslData.sanMatch ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            Hostname SAN Match: {result.sslData.sanMatch ? 'VERIFIED' : 'MISMATCH'}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ) : (

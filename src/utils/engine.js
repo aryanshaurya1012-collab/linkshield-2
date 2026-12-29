@@ -9,5 +9,6 @@ export {
   extractHostname,
   getRootDomain,
   detectHomograph,
+  detectTyposquatting,
   calculateRiskScore
 } from '../../shared/heuristics.js';

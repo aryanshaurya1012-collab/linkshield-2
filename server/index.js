@@ -281,8 +281,12 @@ export function createLinkShieldServer({ verifyTokenFn } = {}) {
 
         // Persist under verified req.userId (or NULL for anonymous aggregate stats only)
         db.prepare(`
-          INSERT INTO scans (id, user_id, url, hostname, score, risk_level, entropy, is_homograph, ip, ssl_data, dns_data, headers_data, breakdown, threat_notes)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO scans (
+            id, user_id, url, hostname, score, risk_level, entropy, is_homograph, ip,
+            ssl_data, dns_data, headers_data, rdap_data, threat_feeds_data, redirect_chain, content_signals,
+            breakdown, threat_notes
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           scanId,
           userId || null,
@@ -296,6 +300,10 @@ export function createLinkShieldServer({ verifyTokenFn } = {}) {
           JSON.stringify(scanResult.sslData),
           JSON.stringify(scanResult.dnsData),
           JSON.stringify(scanResult.headersData),
+          JSON.stringify(scanResult.rdapData || null),
+          JSON.stringify(scanResult.threatFeedsData || null),
+          JSON.stringify(scanResult.redirectChain || []),
+          JSON.stringify(scanResult.contentSignals || null),
           JSON.stringify(scanResult.breakdown),
           JSON.stringify(scanResult.notes)
         );
@@ -346,6 +354,15 @@ export function createLinkShieldServer({ verifyTokenFn } = {}) {
         query += ' ORDER BY created_at DESC LIMIT 200';
 
         const rows = db.prepare(query).all(...params);
+        const safeParse = (raw, fallback) => {
+          if (!raw) return fallback;
+          try {
+            return JSON.parse(raw);
+          } catch {
+            return fallback;
+          }
+        };
+
         const scans = rows.map((r) => ({
           id: r.id,
           userId: r.user_id,
@@ -356,11 +373,15 @@ export function createLinkShieldServer({ verifyTokenFn } = {}) {
           entropy: r.entropy,
           isHomograph: Boolean(r.is_homograph),
           ip: r.ip,
-          sslData: JSON.parse(r.ssl_data || '{}'),
-          dnsData: JSON.parse(r.dns_data || '{}'),
-          headersData: JSON.parse(r.headers_data || '{}'),
-          breakdown: JSON.parse(r.breakdown || '[]'),
-          notes: JSON.parse(r.threat_notes || '[]'),
+          sslData: safeParse(r.ssl_data, {}),
+          dnsData: safeParse(r.dns_data, {}),
+          headersData: safeParse(r.headers_data, {}),
+          rdapData: safeParse(r.rdap_data, null),
+          threatFeedsData: safeParse(r.threat_feeds_data, null),
+          redirectChain: safeParse(r.redirect_chain, []),
+          contentSignals: safeParse(r.content_signals, null),
+          breakdown: safeParse(r.breakdown, []),
+          notes: safeParse(r.threat_notes, []),
           timestamp: r.created_at
         }));
 

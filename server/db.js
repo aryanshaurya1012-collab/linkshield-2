@@ -20,6 +20,10 @@ export function createDatabase(customPath) {
       ssl_data TEXT,
       dns_data TEXT,
       headers_data TEXT,
+      rdap_data TEXT,
+      threat_feeds_data TEXT,
+      redirect_chain TEXT,
+      content_signals TEXT,
       breakdown TEXT,
       threat_notes TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -60,12 +64,24 @@ export function createDatabase(customPath) {
         threat_notes TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
-      INSERT INTO scans_migrated SELECT * FROM scans;
+      INSERT INTO scans_migrated (id, user_id, url, hostname, score, risk_level, entropy, is_homograph, ip, ssl_data, dns_data, headers_data, breakdown, threat_notes, created_at)
+      SELECT id, user_id, url, hostname, score, risk_level, entropy, is_homograph, ip, ssl_data, dns_data, headers_data, breakdown, threat_notes, created_at FROM scans;
       DROP TABLE scans;
       ALTER TABLE scans_migrated RENAME TO scans;
       CREATE INDEX IF NOT EXISTS idx_scans_user_created ON scans(user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_scans_created ON scans(created_at DESC);
     `);
+  }
+
+  // Idempotent column migration for Phase 3 telemetry columns
+  const existingCols = new Set(
+    database.prepare('PRAGMA table_info(scans)').all().map((c) => c.name)
+  );
+  const phase3Columns = ['rdap_data', 'threat_feeds_data', 'redirect_chain', 'content_signals'];
+  for (const col of phase3Columns) {
+    if (!existingCols.has(col)) {
+      database.exec(`ALTER TABLE scans ADD COLUMN ${col} TEXT;`);
+    }
   }
 
   // Seed default known IOCs (Indicators of Compromise) if empty

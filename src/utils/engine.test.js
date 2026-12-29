@@ -5,6 +5,7 @@ import {
   extractHostname,
   getRootDomain,
   detectHomograph,
+  detectTyposquatting,
   calculateEntropy
 } from './engine.js';
 import { calculateRiskScore as sharedCalculateRiskScore } from '../../shared/heuristics.js';
@@ -59,11 +60,29 @@ test('benign words like author or riverbank do not trigger keyword false positiv
   assert.equal(result.breakdown.length, 0);
 });
 
-test('punycode domains are flagged by homograph detector', () => {
+test('punycode domains and Cyrillic lookalike hostnames are flagged by homograph detector', () => {
   assert.equal(detectHomograph('xn--paypa1-l2c.com'), true);
+  assert.equal(detectHomograph('p\u0430ypal.com'), true); // Cyrillic 'а' mixed with Latin
+  assert.equal(detectHomograph('github.com'), false);
+
   const result = calculateRiskScore('https://xn--paypa1-l2c.com');
   assert.equal(result.isHomograph, true);
   assert.ok(result.score > 0);
+});
+
+test('detectTyposquatting catches lookalike brand domains and skips legitimate/unrelated domains', () => {
+  assert.equal(detectTyposquatting('paypa1.com')?.brand, 'paypal');
+  assert.equal(detectTyposquatting('micr0soft-verify.net')?.brand, 'microsoft');
+  assert.equal(detectTyposquatting('g00gle.org')?.brand, 'google');
+
+  assert.equal(detectTyposquatting('github.com'), null);
+  assert.equal(detectTyposquatting('pay.com'), null);
+  assert.equal(detectTyposquatting('app.io'), null);
+  assert.equal(detectTyposquatting('blog.org'), null);
+
+  const typoScore = calculateRiskScore('https://paypa1.com');
+  assert.ok(typoScore.breakdown.some((b) => b.factor.includes('Typosquatting Impersonation')));
+  assert.ok(typoScore.score >= 35);
 });
 
 test('malformed URL returns malformed marker without threat breakdown', () => {

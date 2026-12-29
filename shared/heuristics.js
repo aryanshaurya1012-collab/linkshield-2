@@ -131,20 +131,142 @@ export const getRootDomain = (hostname) => {
 };
 
 /**
- * Homograph/Punycode Detector
- * Checks for non-ASCII characters or punycode prefix.
+ * Homograph / Punycode / Mixed-Script Confusable Detector
+ * Flags xn-- punycode labels, non-ASCII Unicode chars, and Cyrillic/Greek mixed with Latin.
  * @param {string} domain
  * @returns {boolean} True if suspicious
  */
 export const detectHomograph = (domain) => {
-  if (!domain) return false;
+  if (!domain || typeof domain !== 'string') return false;
 
+  const lower = domain.toLowerCase();
+
+  // Check for punycode prefix in any label
+  if (lower.includes('xn--')) return true;
+
+  // Check for raw Cyrillic or Greek scripts (including mixed-script with ASCII Latin)
+  const hasCyrillic = /[\u0400-\u04FF]/.test(domain);
+  const hasGreek = /[\u0370-\u03FF]/.test(domain);
+  if (hasCyrillic || hasGreek) return true;
+
+  // Flag any non-ASCII Unicode characters in domain names
   const hasNonAscii = [...domain].some((char) => char.charCodeAt(0) > 127);
   if (hasNonAscii) return true;
 
-  if (domain.includes('xn--')) return true;
-
   return false;
+};
+
+function levenshteinDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+
+  return dp[m][n];
+}
+
+function normalizeLeetVariants(label) {
+  const base = label
+    .toLowerCase()
+    .replace(/0/g, 'o')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/rn/g, 'm')
+    .replace(/vv/g, 'w');
+
+  if (!base.includes('1')) {
+    return [base];
+  }
+
+  // Generate both 'l' and 'i' variants for '1' substitutions (e.g., paypa1 -> paypal, netfl1x -> netflix)
+  return [
+    base.replace(/1/g, 'l'),
+    base.replace(/1/g, 'i')
+  ];
+}
+
+/**
+ * Typosquatting Detector
+ * Checks main domain label and hyphenated label tokens against BRAND_TARGETS
+ * using leetspeak/homoglyph normalization + Levenshtein edit distance.
+ * @param {string} hostname
+ * @returns {object|null} { detected: true, brand, label, distance } or null
+ */
+export const detectTyposquatting = (hostname) => {
+  if (!hostname || typeof hostname !== 'string') return null;
+
+  const bareHost = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(bareHost) || bareHost.includes(':')) {
+    return null;
+  }
+
+  const rootDomain = getRootDomain(bareHost);
+  if (TRUSTED_DOMAIN_SET.has(rootDomain)) {
+    return null;
+  }
+
+  const mainLabel = rootDomain.split('.')[0] || '';
+  if (!mainLabel || mainLabel.length < 4) {
+    return null;
+  }
+
+  // Inspect main label plus any hyphenated tokens of length >= 4
+  const candidateLabels = Array.from(
+    new Set([
+      mainLabel,
+      ...mainLabel.split('-').filter((t) => t.length >= 4)
+    ])
+  );
+
+  for (const label of candidateLabels) {
+    const variants = normalizeLeetVariants(label);
+
+    for (const brand of BRAND_TARGETS) {
+      const maxDist = brand.length >= 7 ? 2 : (brand.length >= 4 ? 1 : 0);
+
+      for (const variant of variants) {
+        if (variant === brand) {
+          return {
+            detected: true,
+            brand,
+            label,
+            distance: 0,
+            exactBrandText: label.toLowerCase() === brand
+          };
+        }
+
+        const dist = levenshteinDistance(variant, brand);
+        if (dist <= maxDist) {
+          return {
+            detected: true,
+            brand,
+            label,
+            distance: dist,
+            exactBrandText: false
+          };
+        }
+      }
+    }
+  }
+
+  return null;
 };
 
 function detectOpenRedirects(parsedUrl, currentRootDomain) {
@@ -319,7 +441,7 @@ export const calculateRiskScore = (url) => {
       breakdown.push({ factor: 'High Entropy', value: '+35', severity: 'MEDIUM' });
     }
 
-    // 5. Homograph / Punycode Detection
+    // 5. Homograph / Punycode / Mixed-Script Unicode Detection
     isHomograph = detectHomograph(hostname);
     if (isHomograph) {
       score += 45;
@@ -333,7 +455,7 @@ export const calculateRiskScore = (url) => {
       breakdown.push({ factor: `High-Risk TLD (${tldMatch[0]})`, value: '+30', severity: 'MEDIUM' });
     }
 
-    // 7. Brand Spoofing in Subdomain / Hostname for untrusted domains
+    // 7. Brand Spoofing & Typosquatting Impersonation in untrusted domains
     const brandMatch = BRAND_TARGETS.find((brand) => {
       const isTargetBrand = rootDomain.split('.')[0] === brand;
       if (isTargetBrand) return false;
@@ -342,6 +464,17 @@ export const calculateRiskScore = (url) => {
     if (brandMatch) {
       score += 40;
       breakdown.push({ factor: `Brand Spoofing Target (${brandMatch})`, value: '+40', severity: 'CRITICAL' });
+    }
+
+    const typoMatch = detectTyposquatting(hostname);
+    if (typoMatch && (!brandMatch || !typoMatch.exactBrandText)) {
+      const formattedBrand = typoMatch.brand.charAt(0).toUpperCase() + typoMatch.brand.slice(1);
+      score += 35;
+      breakdown.push({
+        factor: `Typosquatting Impersonation: closely mimics ${formattedBrand}`,
+        value: '+35',
+        severity: 'CRITICAL'
+      });
     }
 
     // 8. Excessive Subdomain Nesting (e.g. login.secure.verify.paypal.fake.com)
