@@ -4,16 +4,22 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "vite",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "start": "NODE_ENV=production node server/index.js",
     "test": "node --test"
   },
   "dependencies": {
+    "@clerk/backend": "^3.41.0",
     "@clerk/react": "^6.19.4",
     "@clerk/themes": "^2.4.57",
     "clsx": "^2.1.1",
+    "concurrently": "^10.1.0",
+    "dotenv": "^18.0.10",
     "framer-motion": "^12.40.0",
     "lucide-react": "^0.577.0",
     "react": "^19.2.0",

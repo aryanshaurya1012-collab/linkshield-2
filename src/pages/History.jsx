@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 
-export default function History({ user }) {
+export default function History() {
   const [scans, setScans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -18,7 +18,6 @@ export default function History({ user }) {
     try {
       setLoading(true);
       const data = await api.getScans({
-        userId: user?.id,
         q: searchQuery,
         risk: filterRisk
       });
@@ -28,7 +27,7 @@ export default function History({ user }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, searchQuery, filterRisk]);
+  }, [searchQuery, filterRisk]);
 
   useEffect(() => {
     loadScans();
@@ -53,7 +52,7 @@ export default function History({ user }) {
   const handleClearAll = async () => {
     if (!window.confirm('Are you sure you want to permanently purge all scan records from SQLite?')) return;
     try {
-      await api.clearScans(user?.id);
+      await api.clearScans();
       setScans([]);
       setSelectedScan(null);
     } catch (err) {

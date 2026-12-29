@@ -13,7 +13,7 @@ const PRESETS = [
   { label: 'Critical Phish', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
 ];
 
-export default function Scanner({ user }) {
+export default function Scanner() {
   const [searchParams] = useSearchParams();
   const [url, setUrl] = useState('');
   const [isScanning, setIsScanning] = useState(false);
@@ -39,7 +39,7 @@ export default function Scanner({ user }) {
       await new Promise(r => setTimeout(r, 250));
 
       setScanStep('Auditing HTTP redirection & security headers...');
-      const data = await api.scanUrl(trimmed, user?.id);
+      const data = await api.scanUrl(trimmed);
 
       setScanStep('Synthesizing threat intelligence heuristic score...');
       await new Promise(r => setTimeout(r, 200));
@@ -51,7 +51,7 @@ export default function Scanner({ user }) {
       setIsScanning(false);
       setScanStep('');
     }
-  }, [url, user?.id]);
+  }, [url]);
 
   useEffect(() => {
     const queryUrl = searchParams.get('url');

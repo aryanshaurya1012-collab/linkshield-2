@@ -1,93 +1,33 @@
-const TOKEN_KEY = 'linkshield_jwt';
-const CACHED_USER_KEY = 'linkshield_user_cache';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
-const getHeaders = () => {
+let authTokenGetter = null;
+
+export const setAuthTokenGetter = (fn) => {
+  authTokenGetter = typeof fn === 'function' ? fn : null;
+};
+
+const getHeaders = async () => {
   const headers = { 'Content-Type': 'application/json' };
-  const token = localStorage.getItem(TOKEN_KEY);
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (authTokenGetter) {
+    try {
+      const token = await authTokenGetter();
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    } catch {
+      // Proceed without Authorization header if token retrieval fails
+    }
   }
   return headers;
 };
 
 export const api = {
-  // Authentication
-  async register(email, password, name) {
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, name })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Registration failed');
-    if (data.token) localStorage.setItem(TOKEN_KEY, data.token);
-    if (data.user) localStorage.setItem(CACHED_USER_KEY, JSON.stringify(data.user));
-    return data.user;
-  },
-
-  async login(email, password) {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Login failed');
-    if (data.token) localStorage.setItem(TOKEN_KEY, data.token);
-    if (data.user) localStorage.setItem(CACHED_USER_KEY, JSON.stringify(data.user));
-    return data.user;
-  },
-
-  async oauthLogin(provider, email, name, avatar) {
-    const res = await fetch('/api/auth/oauth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider, email, name, avatar })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `${provider} authentication failed`);
-    if (data.token) localStorage.setItem(TOKEN_KEY, data.token);
-    if (data.user) localStorage.setItem(CACHED_USER_KEY, JSON.stringify(data.user));
-    return data.user;
-  },
-
-  async getCurrentUser() {
-    try {
-      const res = await fetch('/api/auth/me', {
-        headers: getHeaders()
-      });
-      if (!res.ok) {
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(CACHED_USER_KEY);
-        return null;
-      }
-      const data = await res.json();
-      localStorage.setItem(CACHED_USER_KEY, JSON.stringify(data.user));
-      return data.user;
-    } catch {
-      const cached = localStorage.getItem(CACHED_USER_KEY);
-      return cached ? JSON.parse(cached) : null;
-    }
-  },
-
-  async logout() {
-    try {
-      await fetch('/api/auth/logout', {
-        method: 'POST',
-        headers: getHeaders()
-      });
-    } finally {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(CACHED_USER_KEY);
-    }
-  },
-
   // Real-Time Scanning
-  async scanUrl(url, userId) {
-    const res = await fetch('/api/scan', {
+  async scanUrl(url) {
+    const res = await fetch(`${API_BASE_URL}/api/scan`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ url, userId })
+      headers: await getHeaders(),
+      body: JSON.stringify({ url })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Scan failed');
@@ -95,14 +35,14 @@ export const api = {
   },
 
   // Scan History
-  async getScans({ userId, q, risk } = {}) {
+  async getScans({ q, risk } = {}) {
     const params = new URLSearchParams();
-    if (userId) params.append('userId', userId);
     if (q) params.append('q', q);
     if (risk) params.append('risk', risk);
 
-    const res = await fetch(`/api/scans?${params.toString()}`, {
-      headers: getHeaders()
+    const queryString = params.toString();
+    const res = await fetch(`${API_BASE_URL}/api/scans${queryString ? `?${queryString}` : ''}`, {
+      headers: await getHeaders()
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to fetch history');
@@ -110,20 +50,20 @@ export const api = {
   },
 
   async deleteScan(scanId) {
-    const res = await fetch(`/api/scans/${scanId}`, {
+    const res = await fetch(`${API_BASE_URL}/api/scans/${encodeURIComponent(scanId)}`, {
       method: 'DELETE',
-      headers: getHeaders()
+      headers: await getHeaders()
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to delete scan');
     return data;
   },
 
-  async clearScans(userId) {
-    const res = await fetch('/api/scans/clear', {
+  async clearScans() {
+    const res = await fetch(`${API_BASE_URL}/api/scans/clear`, {
       method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify({ userId })
+      headers: await getHeaders(),
+      body: JSON.stringify({})
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to clear scans');
@@ -132,8 +72,8 @@ export const api = {
 
   // Threat Intel Feed
   async getThreats() {
-    const res = await fetch('/api/threats', {
-      headers: getHeaders()
+    const res = await fetch(`${API_BASE_URL}/api/threats`, {
+      headers: await getHeaders()
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to fetch threats');
@@ -141,12 +81,9 @@ export const api = {
   },
 
   // Dashboard Telemetry
-  async getStats(userId) {
-    const params = new URLSearchParams();
-    if (userId) params.append('userId', userId);
-
-    const res = await fetch(`/api/stats?${params.toString()}`, {
-      headers: getHeaders()
+  async getStats() {
+    const res = await fetch(`${API_BASE_URL}/api/stats`, {
+      headers: await getHeaders()
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to fetch statistics');

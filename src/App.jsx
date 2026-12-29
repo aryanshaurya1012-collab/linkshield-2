@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useUser, useAuth } from '@clerk/react';
 import Navbar from './components/Navbar';
@@ -8,6 +8,7 @@ import Scanner from './pages/Scanner';
 import History from './pages/History';
 import ThreatIntel from './pages/ThreatIntel';
 import Auth from './pages/Auth';
+import { setAuthTokenGetter } from './utils/api';
 
 const ScrollToTopOnNavigate = () => {
   const { pathname } = useLocation();
@@ -22,7 +23,7 @@ const ScrollToTopOnNavigate = () => {
 // Protected Route utilizing Clerk authentication state
 const ProtectedRoute = ({ isClerkConfigured, children }) => {
   if (!isClerkConfigured) {
-    return children;
+    return <Navigate to="/auth" replace />;
   }
   return <ClerkAuthGate>{children}</ClerkAuthGate>;
 };
@@ -72,20 +73,20 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
             <Route path="/" element={<Home user={user} />} />
 
             {/* Deep Forensic URL Scanner Suite */}
-            <Route path="/scanner" element={<Scanner user={user} />} />
+            <Route path="/scanner" element={<Scanner />} />
 
             {/* Global Threat Intelligence & IOC Registry */}
             <Route path="/intel" element={<ThreatIntel />} />
 
             {/* SOC Operational Overview */}
-            <Route path="/dashboard" element={<Dashboard user={user} />} />
+            <Route path="/dashboard" element={<Dashboard key={user?.id || 'anon'} />} />
 
-            {/* Persistent Historical Audits (Clerk User ID linked to SQLite) */}
+            {/* Persistent Historical Audits (Clerk User ID verified server-side) */}
             <Route
               path="/history"
               element={
                 <ProtectedRoute isClerkConfigured={isClerkConfigured}>
-                  <History user={user} />
+                  <History key={user?.id || 'anon'} />
                 </ProtectedRoute>
               }
             />
@@ -134,6 +135,12 @@ function AppShell({ user, isLoaded, isClerkConfigured }) {
 
 function ClerkAppContent({ isClerkConfigured }) {
   const { user: clerkUser, isLoaded } = useUser();
+  const { getToken } = useAuth();
+
+  useLayoutEffect(() => {
+    setAuthTokenGetter(() => getToken());
+    return () => setAuthTokenGetter(null);
+  }, [getToken]);
 
   const user = clerkUser ? {
     id: clerkUser.id,
@@ -146,6 +153,10 @@ function ClerkAppContent({ isClerkConfigured }) {
 }
 
 function StandbyAppContent({ isClerkConfigured }) {
+  useLayoutEffect(() => {
+    setAuthTokenGetter(null);
+  }, []);
+
   return <AppShell user={null} isLoaded={true} isClerkConfigured={isClerkConfigured} />;
 }
 

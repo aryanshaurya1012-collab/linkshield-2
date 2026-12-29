@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../utils/api';
 
-export default function Dashboard({ user }) {
+export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [recentThreats, setRecentThreats] = useState([]);
   const [quickUrl, setQuickUrl] = useState('');
@@ -17,7 +17,7 @@ export default function Dashboard({ user }) {
     try {
       setLoading(true);
       const [statsData, threatsData] = await Promise.all([
-        api.getStats(user?.id),
+        api.getStats(),
         api.getThreats()
       ]);
       setStats(statsData);
@@ -27,7 +27,7 @@ export default function Dashboard({ user }) {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     loadDashboardData();

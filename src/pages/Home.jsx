@@ -47,7 +47,7 @@ export default function Home({ user }) {
       await new Promise(r => setTimeout(r, 250));
 
       setScanStep('Auditing HTTP security headers & redirection chain...');
-      const data = await api.scanUrl(trimmed, user?.id);
+      const data = await api.scanUrl(trimmed);
 
       setScanStep('Calculating Shannon entropy & heuristic risk score...');
       await new Promise(r => setTimeout(r, 180));

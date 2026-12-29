@@ -1,6 +1,11 @@
 import dns from 'node:dns/promises';
 import tls from 'node:tls';
 import { calculateEntropy, detectHomograph, getRootDomain } from '../src/utils/engine.js';
+import { SSRFError, validateTargetForSSRF } from './ssrfGuard.js';
+
+const MAX_REDIRECTS = 5;
+const HTTP_TIMEOUT_MS = 6000;
+const MAX_BODY_BYTES = 64 * 1024;
 
 const RISKY_TLDS = new Set([
   '.xyz', '.top', '.bit', '.cc', '.loan', '.tk', '.ml', '.ga', '.cf', '.gq',
@@ -20,6 +25,34 @@ const TRUSTED_DOMAINS = [
   'jisuniversity.ac.in', 'linkedin.com', 'youtube.com', 'wikipedia.org',
   'amazon.com', 'cloudflare.com', 'vercel.com'
 ];
+
+/**
+ * Drain up to maxBytes from response body and cancel stream to prevent memory exhaustion
+ */
+async function readBoundedBodyAndClose(response, maxBytes = MAX_BODY_BYTES) {
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value ? value.byteLength : 0;
+      if (total >= maxBytes) {
+        await reader.cancel();
+        break;
+      }
+    }
+  } catch {
+    // Ignore stream cancellation / abort errors
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore release errors
+    }
+  }
+}
 
 /**
  * Perform real-time TLS handshake to extract live certificate metadata
@@ -46,7 +79,7 @@ async function inspectTLS(hostname, port = 443, timeoutMs = 3500) {
       const socket = tls.connect(
         {
           host: hostname,
-          port: port,
+          port,
           servername: hostname,
           rejectUnauthorized: false
         },
@@ -122,11 +155,13 @@ async function inspectDNS(hostname) {
   };
 
   try {
-    const aRecords = await dns.resolve4(hostname).catch(() => []);
-    const aaaaRecords = await dns.resolve6(hostname).catch(() => []);
-    const mxRecords = await dns.resolveMx(hostname).catch(() => []);
-    const nsRecords = await dns.resolveNs(hostname).catch(() => []);
-    const txtRecords = await dns.resolveTxt(hostname).catch(() => []);
+    const [aRecords, aaaaRecords, mxRecords, nsRecords, txtRecords] = await Promise.all([
+      dns.resolve4(hostname).catch(() => []),
+      dns.resolve6(hostname).catch(() => []),
+      dns.resolveMx(hostname).catch(() => []),
+      dns.resolveNs(hostname).catch(() => []),
+      dns.resolveTxt(hostname).catch(() => [])
+    ]);
 
     dnsReport.aRecords = aRecords;
     dnsReport.aaaaRecords = aaaaRecords;
@@ -142,14 +177,15 @@ async function inspectDNS(hostname) {
 }
 
 /**
- * Perform real HTTP headers & redirection audit
+ * Perform hardened HTTP headers & manual redirect chain audit with per-hop SSRF validation
  */
-async function inspectHTTP(targetUrl, timeoutMs = 4000) {
+export async function inspectHTTP(initialUrl, { lookupFn, fetchFn = fetch } = {}) {
   const httpReport = {
     online: false,
     statusCode: null,
-    finalUrl: targetUrl,
+    finalUrl: initialUrl,
     redirected: false,
+    redirectChain: [initialUrl],
     server: 'Unknown',
     securityHeaders: {
       hsts: false,
@@ -162,59 +198,120 @@ async function inspectHTTP(targetUrl, timeoutMs = 4000) {
     error: null
   };
 
+  let currentUrl = initialUrl;
+
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      // Validate every hop through SSRF guard before issuing request
+      const hopGuard = await validateTargetForSSRF(currentUrl, lookupFn);
+      if (!hopGuard.resolved) {
+        httpReport.online = false;
+        httpReport.error = 'Target host did not resolve in DNS';
+        return httpReport;
+      }
 
-    const response = await fetch(targetUrl, {
-      method: 'GET',
-      headers: {
-        'User-Agent': 'LinkShield-Security-Auditor/2.0 (Forensic Analysis Bot)'
-      },
-      signal: controller.signal,
-      redirect: 'follow'
-    });
+      const response = await fetchFn(hopGuard.parsed.href, {
+        method: 'GET',
+        headers: {
+          'User-Agent': 'LinkShield-Security-Auditor/3.0 (Forensic Analysis Bot)'
+        },
+        signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+        redirect: 'manual'
+      });
 
-    clearTimeout(timeout);
+      const isRedirect = response.status >= 300 && response.status < 400;
+      const location = response.headers.get('location');
 
-    httpReport.online = true;
-    httpReport.statusCode = response.status;
-    httpReport.finalUrl = response.url;
-    httpReport.redirected = response.redirected || response.url !== targetUrl;
+      if (isRedirect && location) {
+        await response.body?.cancel().catch(() => {});
 
-    const headers = response.headers;
-    httpReport.server = headers.get('server') || 'Protected / Hidden';
+        if (hop === MAX_REDIRECTS) {
+          httpReport.online = true;
+          httpReport.statusCode = response.status;
+          httpReport.finalUrl = currentUrl;
+          httpReport.redirected = httpReport.redirectChain.length > 1;
+          httpReport.error = `Exceeded maximum redirect hops (${MAX_REDIRECTS})`;
+          return httpReport;
+        }
 
-    const hsts = headers.get('strict-transport-security');
-    httpReport.securityHeaders.hsts = Boolean(hsts);
-    httpReport.securityHeaders.hstsValue = hsts;
+        const nextUrl = new URL(location, hopGuard.parsed.href).href;
+        // Validate destination immediately so blocked redirect targets abort the scan
+        await validateTargetForSSRF(nextUrl, lookupFn);
 
-    httpReport.securityHeaders.csp = Boolean(headers.get('content-security-policy'));
-    httpReport.securityHeaders.xFrameOptions = Boolean(headers.get('x-frame-options'));
-    httpReport.securityHeaders.xContentTypeOptions = Boolean(headers.get('x-content-type-options'));
-    httpReport.securityHeaders.referrerPolicy = headers.get('referrer-policy');
+        httpReport.redirectChain.push(nextUrl);
+        httpReport.redirected = true;
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      httpReport.online = true;
+      httpReport.statusCode = response.status;
+      httpReport.finalUrl = currentUrl;
+      httpReport.redirected = httpReport.redirectChain.length > 1;
+
+      const headers = response.headers;
+      httpReport.server = headers.get('server') || 'Protected / Hidden';
+
+      const hsts = headers.get('strict-transport-security');
+      httpReport.securityHeaders.hsts = Boolean(hsts);
+      httpReport.securityHeaders.hstsValue = hsts;
+
+      httpReport.securityHeaders.csp = Boolean(headers.get('content-security-policy'));
+      httpReport.securityHeaders.xFrameOptions = Boolean(headers.get('x-frame-options'));
+      httpReport.securityHeaders.xContentTypeOptions = Boolean(headers.get('x-content-type-options'));
+      httpReport.securityHeaders.referrerPolicy = headers.get('referrer-policy');
+
+      await readBoundedBodyAndClose(response, MAX_BODY_BYTES);
+      return httpReport;
+    }
   } catch (err) {
+    if (err instanceof SSRFError) {
+      throw err;
+    }
     httpReport.online = false;
-    httpReport.error = err.name === 'AbortError' ? 'HTTP Request Timed Out' : (err.message || 'Offline');
+    httpReport.error = err.name === 'TimeoutError' || err.name === 'AbortError'
+      ? 'HTTP Request Timed Out'
+      : (err.message || 'Offline');
   }
 
   return httpReport;
 }
 
 /**
- * Comprehensive Real-Time Inspection & Threat Scoring
+ * Comprehensive Real-Time Inspection & Threat Scoring (SSRF-hardened)
  */
 export async function performDeepScan(inputUrl) {
-  const trimmed = inputUrl.trim();
-  const parsed = new URL(trimmed.includes('://') ? trimmed : `http://${trimmed}`);
-  const hostname = parsed.hostname.toLowerCase();
+  // Pre-validate protocol, hostname, IP ranges, and DNS resolution before any probe
+  const guard = await validateTargetForSSRF(inputUrl);
+  const { parsed, hostname } = guard;
   const rootDomain = getRootDomain(hostname);
+  const tlsPort = parsed.port ? parseInt(parsed.port, 10) : 443;
 
-  // Run Real-Time Network Probes Concurrently
+  // Run DNS always; only open TLS/HTTP sockets if DNS resolved to verified public IP(s)
   const [dnsData, sslData, httpData] = await Promise.all([
     inspectDNS(hostname),
-    inspectTLS(hostname, parsed.port ? parseInt(parsed.port, 10) : 443),
-    inspectHTTP(parsed.href)
+    guard.resolved
+      ? inspectTLS(hostname, tlsPort)
+      : Promise.resolve({ hasSSL: false, valid: false, error: 'Host does not resolve in DNS' }),
+    guard.resolved
+      ? inspectHTTP(parsed.href)
+      : Promise.resolve({
+          online: false,
+          statusCode: null,
+          finalUrl: parsed.href,
+          redirected: false,
+          redirectChain: [parsed.href],
+          server: 'Unknown',
+          securityHeaders: {
+            hsts: false,
+            hstsValue: null,
+            csp: false,
+            xFrameOptions: false,
+            xContentTypeOptions: false,
+            referrerPolicy: null
+          },
+          error: 'Host does not resolve in DNS'
+        })
   ]);
 
   let score = 0;
@@ -232,7 +329,7 @@ export async function performDeepScan(inputUrl) {
       riskLevel: 'CLEAN',
       entropy: calculateEntropy(hostname),
       isHomograph: false,
-      ip: dnsData.aRecords[0] || 'Unresolved',
+      ip: dnsData.aRecords[0] || guard.ips[0] || 'Unresolved',
       sslData,
       dnsData,
       headersData: httpData,
@@ -331,7 +428,7 @@ export async function performDeepScan(inputUrl) {
     riskLevel,
     entropy,
     isHomograph,
-    ip: dnsData.aRecords[0] || 'Unresolved',
+    ip: dnsData.aRecords[0] || guard.ips[0] || 'Unresolved',
     sslData,
     dnsData,
     headersData: httpData,
