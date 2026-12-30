@@ -1,17 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
-  Shield, Printer, ArrowLeft, Loader2, XCircle,
+  ShieldCheck, Printer, ArrowLeft, Loader2, XCircle,
   CheckCircle2, Radar, Calendar, ShieldAlert, GitFork
 } from 'lucide-react';
 import { api } from '../utils/api';
-
-function getScoreBadge(score) {
-  if (score >= 75) return { color: 'text-rose-400 bg-rose-500/10 border-rose-500/30', label: 'CRITICAL THREAT' };
-  if (score >= 50) return { color: 'text-rose-400 bg-rose-500/10 border-rose-500/30', label: 'HIGH RISK' };
-  if (score >= 25) return { color: 'text-amber-400 bg-amber-500/10 border-amber-500/30', label: 'SUSPICIOUS' };
-  return { color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30', label: 'CLEAN & SAFE' };
-}
+import SeverityBadge from '../components/SeverityBadge';
 
 export default function SharedReport() {
   const { shareToken } = useParams();
@@ -35,80 +29,80 @@ export default function SharedReport() {
 
   if (loading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-400 font-mono text-xs">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-400 text-xs">
         <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-        <span>Loading Shared Forensic Threat Report...</span>
+        <span>Loading shared forensic threat report...</span>
       </div>
     );
   }
 
   if (error || !report) {
     return (
-      <div className="max-w-lg mx-auto py-16 text-center space-y-4">
-        <div className="inline-flex p-3 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400">
+      <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-4">
+        <div className="inline-flex p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400">
           <XCircle className="w-8 h-8" />
         </div>
-        <h1 className="text-xl font-bold text-white">Report Unavailable</h1>
-        <p className="text-xs text-slate-400">{error || 'This link may be invalid or its owner disabled public sharing.'}</p>
-        <Link to="/" className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-500 text-slate-950 font-bold text-xs rounded-xl">
+        <h1 className="text-xl font-semibold text-white">Report Unavailable</h1>
+        <p className="text-sm text-slate-400">
+          {error || 'This share link is invalid or its owner disabled public access.'}
+        </p>
+        <Link to="/" className="soc-btn-primary inline-flex">
           <ArrowLeft className="w-4 h-4" />
-          Go to Live Scanner
+          <span>Go to Live Scanner</span>
         </Link>
       </div>
     );
   }
 
-  const badge = getScoreBadge(report.score);
   const redirectChain = Array.isArray(report.redirectChain) ? report.redirectChain : [];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-12">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-4 print:hidden">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-emerald-400">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white transition-colors">
           <ArrowLeft className="w-4 h-4" />
-          Back to LinkShield
+          <span>Back to LinkShield</span>
         </Link>
-        <button
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold rounded-xl shadow-sm"
-        >
+        <button onClick={() => window.print()} className="soc-btn-primary">
           <Printer className="w-4 h-4" />
-          Print / Save PDF
+          <span>Print / Save PDF</span>
         </button>
       </div>
 
       {/* Verdict Banner */}
-      <div className="panel p-6 sm:p-8 border-slate-800 space-y-4">
+      <div className="soc-panel p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
-              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-bold">
-                <Shield className="w-4 h-4" />
-                LINKSHIELD FORENSIC REPORT
+          <div className="space-y-2.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                <ShieldCheck className="w-4 h-4" />
+                <span>FORENSIC THREAT REPORT</span>
               </span>
-              <span className={`px-3 py-0.5 rounded-full font-bold border ${badge.color}`}>
-                {badge.label}
-              </span>
+              <SeverityBadge level={report.riskLevel} />
             </div>
 
-            <h1 className="text-lg sm:text-xl font-bold text-white font-mono break-all">
+            <h1 className="text-lg sm:text-xl font-semibold text-white font-mono break-all">
               {report.url}
             </h1>
 
-            <div className="flex flex-wrap gap-4 text-xs font-mono text-slate-400">
-              <span>Host: <strong className="text-slate-200">{report.hostname}</strong></span>
-              <span>IP: <strong className="text-slate-200">{report.ip || 'Unresolved'}</strong></span>
-              <span>Entropy: <strong className="text-amber-400">{report.entropy?.toFixed(3)} H(X)</strong></span>
-              <span>Scanned: <strong className="text-slate-200">{new Date(report.timestamp).toLocaleString()}</strong></span>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-400">
+              <span>Host: <strong className="font-mono text-slate-200">{report.hostname}</strong></span>
+              <span>IP: <strong className="font-mono tabular-nums text-slate-200">{report.ip || 'Unresolved'}</strong></span>
+              <span>Entropy: <strong className="font-mono tabular-nums text-amber-400">{report.entropy?.toFixed(3)} H(X)</strong></span>
+              <span>Scanned: <strong className="font-mono tabular-nums text-slate-200">{new Date(report.timestamp).toLocaleString()}</strong></span>
             </div>
           </div>
 
-          <div className="flex flex-col items-center justify-center p-4 rounded-xl bg-slate-950/80 border border-slate-800 min-w-[120px] shrink-0">
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Threat Score</span>
-            <span className={`text-3xl font-black font-mono mt-0.5 ${
-              report.score >= 50 ? 'text-rose-400' : report.score >= 25 ? 'text-amber-400' : 'text-emerald-400'
-            }`}>
+          <div className="px-5 py-3.5 rounded-lg bg-[#07090D] border border-white/[0.08] text-center min-w-[120px] shrink-0">
+            <span className="text-[11px] text-slate-500 uppercase tracking-wider font-medium block">
+              Threat Score
+            </span>
+            <span
+              className={`text-3xl font-bold font-mono tabular-nums mt-0.5 block ${
+                report.score >= 50 ? 'text-rose-400' : report.score >= 25 ? 'text-amber-400' : 'text-emerald-400'
+              }`}
+            >
               {report.score}
               <span className="text-xs text-slate-500 font-normal">/100</span>
             </span>
@@ -116,87 +110,125 @@ export default function SharedReport() {
         </div>
       </div>
 
-      {/* Telemetry Summary Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Threat Feeds */}
-        <div className="panel p-5 space-y-2 border-slate-800 text-xs font-mono">
-          <div className="flex items-center gap-2 font-sans font-bold text-white pb-2 border-b border-slate-800">
+      {/* Symmetrical Telemetry Summary Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="soc-panel p-5 h-full flex flex-col justify-between space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white pb-2.5 border-b border-white/[0.07]">
             <Radar className="w-4 h-4 text-emerald-400" />
-            External Threat Feeds
+            <span>External Threat Feeds</span>
           </div>
-          {report.threatFeedsData?.feeds ? (
-            Object.entries(report.threatFeedsData.feeds).map(([k, v]) => (
-              <div key={k} className="flex justify-between py-0.5">
-                <span className="text-slate-400">{k}</span>
-                <span className={v.status === 'matched' ? 'text-rose-400 font-bold' : 'text-slate-200'}>
-                  {String(v.status).toUpperCase()}
-                </span>
-              </div>
-            ))
-          ) : (
-            <span className="text-slate-500">Not recorded</span>
-          )}
+          <div className="space-y-1.5 text-xs flex-1">
+            {report.threatFeedsData?.feeds ? (
+              Object.entries(report.threatFeedsData.feeds).map(([k, v]) => (
+                <div key={k} className="flex justify-between py-1 border-b border-white/[0.04] last:border-b-0">
+                  <span className="text-slate-400">{k}</span>
+                  <span className={`font-mono font-semibold ${v.status === 'matched' ? 'text-rose-400' : 'text-slate-200'}`}>
+                    {String(v.status).toUpperCase()}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <span className="text-slate-500">Not recorded</span>
+            )}
+          </div>
         </div>
 
-        {/* RDAP Domain Age */}
-        <div className="panel p-5 space-y-2 border-slate-800 text-xs font-mono">
-          <div className="flex items-center gap-2 font-sans font-bold text-white pb-2 border-b border-slate-800">
-            <Calendar className="w-4 h-4 text-sky-400" />
-            RDAP Domain Age
+        <div className="soc-panel p-5 h-full flex flex-col justify-between space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white pb-2.5 border-b border-white/[0.07]">
+            <Calendar className="w-4 h-4 text-emerald-400" />
+            <span>RDAP &amp; TLS Authority</span>
           </div>
-          <div className="flex justify-between"><span className="text-slate-400">Age:</span><span className="text-slate-200">{report.rdapData?.domainAgeDays ?? 'N/A'} days</span></div>
-          <div className="flex justify-between"><span className="text-slate-400">Registrar:</span><span className="text-slate-200 truncate max-w-[160px]">{report.rdapData?.registrar || 'N/A'}</span></div>
-          <div className="flex justify-between"><span className="text-slate-400">SSL Issuer:</span><span className="text-slate-200 truncate max-w-[160px]">{report.sslData?.issuer || 'None'}</span></div>
+          <div className="space-y-1.5 text-xs flex-1">
+            <div className="flex justify-between py-1 border-b border-white/[0.04]">
+              <span className="text-slate-400">Domain Age</span>
+              <span className="font-mono tabular-nums text-slate-200">{report.rdapData?.domainAgeDays ?? 'N/A'} days</span>
+            </div>
+            <div className="flex justify-between py-1 border-b border-white/[0.04] gap-3">
+              <span className="text-slate-400 shrink-0">Registrar</span>
+              <span className="font-mono text-slate-200 truncate">{report.rdapData?.registrar || 'N/A'}</span>
+            </div>
+            <div className="flex justify-between py-1 gap-3">
+              <span className="text-slate-400 shrink-0">TLS Issuer</span>
+              <span className="font-mono text-slate-200 truncate">{report.sslData?.issuer || 'None'}</span>
+            </div>
+          </div>
         </div>
 
-        {/* DNS & HTML Content Signals */}
-        <div className="panel p-5 space-y-2 border-slate-800 text-xs font-mono">
-          <div className="flex items-center gap-2 font-sans font-bold text-white pb-2 border-b border-slate-800">
+        <div className="soc-panel p-5 h-full flex flex-col justify-between space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white pb-2.5 border-b border-white/[0.07]">
             <ShieldAlert className="w-4 h-4 text-amber-400" />
-            DNS &amp; Content Signals
+            <span>DNS &amp; Content Signals</span>
           </div>
-          <div className="flex justify-between"><span className="text-slate-400">SPF / DMARC:</span><span className="text-slate-200">{report.dnsData?.spf?.hasSpf ? 'SPF OK' : 'No SPF'} / {report.dnsData?.dmarc?.hasDmarc ? 'DMARC OK' : 'No DMARC'}</span></div>
-          <div className="flex justify-between"><span className="text-slate-400">Password Form:</span><span className={report.contentSignals?.hasPasswordForm ? 'text-rose-400 font-bold' : 'text-slate-200'}>{report.contentSignals?.hasPasswordForm ? 'DETECTED' : 'NO'}</span></div>
-          <div className="flex justify-between"><span className="text-slate-400">Title:</span><span className="text-slate-200 truncate max-w-[160px]">{report.contentSignals?.title || 'N/A'}</span></div>
+          <div className="space-y-1.5 text-xs flex-1">
+            <div className="flex justify-between py-1 border-b border-white/[0.04]">
+              <span className="text-slate-400">SPF / DMARC</span>
+              <span className="font-mono text-slate-200">
+                {report.dnsData?.spf?.hasSpf ? 'SPF OK' : 'No SPF'} / {report.dnsData?.dmarc?.hasDmarc ? 'DMARC OK' : 'No DMARC'}
+              </span>
+            </div>
+            <div className="flex justify-between py-1 border-b border-white/[0.04]">
+              <span className="text-slate-400">Password Form</span>
+              <span className={`font-mono font-semibold ${report.contentSignals?.hasPasswordForm ? 'text-rose-400' : 'text-slate-200'}`}>
+                {report.contentSignals?.hasPasswordForm ? 'DETECTED' : 'NO'}
+              </span>
+            </div>
+            <div className="flex justify-between py-1 gap-3">
+              <span className="text-slate-400 shrink-0">Page Title</span>
+              <span className="font-mono text-slate-200 truncate">{report.contentSignals?.title || 'N/A'}</span>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Redirect Chain */}
       {redirectChain.length > 1 && (
-        <div className="panel p-5 space-y-2 border-slate-800">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2 pb-2 border-b border-slate-800">
-            <GitFork className="w-4 h-4 text-sky-400" />
-            Redirect Chain ({redirectChain.length - 1} hops)
-          </h2>
-          {redirectChain.map((hop, idx) => (
-            <div key={idx} className="text-xs font-mono text-slate-300 flex items-center gap-2">
-              <span className="text-emerald-400 font-bold">#{hop.step || idx + 1} [{hop.status || 'HOP'}]</span>
-              <span className="break-all">{hop.url || hop}</span>
-            </div>
-          ))}
+        <div className="soc-panel overflow-hidden">
+          <div className="soc-panel-header">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <GitFork className="w-4 h-4 text-emerald-400" />
+              <span>Redirect Chain ({redirectChain.length - 1} hops)</span>
+            </h2>
+          </div>
+          <div className="p-5 space-y-2">
+            {redirectChain.map((hop, idx) => (
+              <div key={idx} className="text-xs font-mono text-slate-300 flex items-center gap-2.5">
+                <span className="text-emerald-400 font-semibold shrink-0">
+                  #{hop.step || idx + 1} [{hop.status || 'HOP'}]
+                </span>
+                <span className="break-all">{hop.url || hop}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Breakdown */}
-      <div className="panel p-6 space-y-3 border-slate-800">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Forensic Risk Breakdown ({report.breakdown?.length || 0})
-        </h2>
-        {!report.breakdown?.length ? (
-          <div className="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-xs text-emerald-400 font-mono flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            No malicious heuristics or threat indicators identified.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {report.breakdown.map((b, i) => (
-              <div key={i} className="flex items-center justify-between p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-xs">
-                <span className="text-slate-200">{b.factor}</span>
-                <span className="font-mono font-bold text-rose-400">{b.value}</span>
-              </div>
-            ))}
-          </div>
-        )}
+      <div className="soc-panel overflow-hidden">
+        <div className="soc-panel-header">
+          <h2 className="text-sm font-semibold text-white">
+            Forensic Risk Breakdown ({report.breakdown?.length || 0})
+          </h2>
+        </div>
+        <div className="p-5">
+          {!report.breakdown?.length ? (
+            <div className="p-4 rounded-md bg-emerald-500/5 border border-emerald-500/20 text-xs text-emerald-400 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>No malicious heuristics or threat indicators identified.</span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {report.breakdown.map((b, i) => (
+                <div
+                  key={i}
+                  className="flex items-center justify-between gap-4 p-3 rounded-md bg-[#07090D] border border-white/[0.06] text-xs"
+                >
+                  <span className="text-slate-200">{b.factor}</span>
+                  <span className="font-mono tabular-nums font-semibold text-rose-400 shrink-0">{b.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

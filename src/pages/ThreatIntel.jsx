@@ -1,22 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Database, ShieldAlert, Search,
-  ExternalLink, Globe, Loader2
+  Database, ShieldAlert, Search, ExternalLink, Globe, Loader2
 } from 'lucide-react';
 import { api } from '../utils/api';
 import { RISKY_TLDS, BRAND_TARGETS } from '../utils/engine';
+import PageHeader from '../components/PageHeader';
+import SeverityBadge from '../components/SeverityBadge';
 
 const BRAND_METADATA = {
   paypal: { label: 'PayPal', category: 'Financial / Payments', risk: 'HIGH' },
   google: { label: 'Google Workspace', category: 'Enterprise SSO', risk: 'CRITICAL' },
   microsoft: { label: 'Microsoft 365', category: 'Enterprise Identity', risk: 'CRITICAL' },
   apple: { label: 'Apple / iCloud', category: 'Identity & Cloud', risk: 'HIGH' },
-  netflix: { label: 'Netflix', category: 'Subscription / Billing', risk: 'MEDIUM' },
+  netflix: { label: 'Netflix', category: 'Subscription / Billing', risk: 'SUSPICIOUS' },
   amazon: { label: 'Amazon / AWS', category: 'Retail & Cloud', risk: 'HIGH' },
-  facebook: { label: 'Facebook / Meta', category: 'Social Engineering', risk: 'MEDIUM' },
-  instagram: { label: 'Instagram', category: 'Social Credential Phish', risk: 'MEDIUM' },
-  whatsapp: { label: 'WhatsApp', category: 'Messaging Hijack', risk: 'MEDIUM' },
+  facebook: { label: 'Facebook / Meta', category: 'Social Engineering', risk: 'SUSPICIOUS' },
+  instagram: { label: 'Instagram', category: 'Social Credential Phish', risk: 'SUSPICIOUS' },
+  whatsapp: { label: 'WhatsApp', category: 'Messaging Hijack', risk: 'SUSPICIOUS' },
   binance: { label: 'Binance', category: 'Web3 Wallet Drain', risk: 'HIGH' },
   coinbase: { label: 'Coinbase', category: 'Crypto Exchange Auth', risk: 'HIGH' },
   chase: { label: 'Chase Bank', category: 'Financial / Banking', risk: 'CRITICAL' },
@@ -25,15 +26,15 @@ const BRAND_METADATA = {
 };
 
 const TLD_METADATA = {
-  '.top': { threat: 'Phishing kits & Malware droppers', rating: 'CRITICAL' },
-  '.xyz': { threat: 'Typosquatting & Fake brand auth', rating: 'HIGH' },
+  '.top': { threat: 'Phishing kits & malware droppers', rating: 'CRITICAL' },
+  '.xyz': { threat: 'Typosquatting & fake brand portals', rating: 'HIGH' },
   '.cc': { threat: 'Credential harvesting vectors', rating: 'HIGH' },
-  '.click': { threat: 'Adware & Malicious redirects', rating: 'MEDIUM' },
+  '.click': { threat: 'Adware & malicious redirects', rating: 'SUSPICIOUS' },
   '.bit': { threat: 'Decentralized C2 infrastructure', rating: 'CRITICAL' },
   '.tk': { threat: 'Disposable phishing landing pages', rating: 'HIGH' },
   '.ml': { threat: 'Abused free registry subdomains', rating: 'HIGH' },
   '.ga': { threat: 'Spam & credential redirectors', rating: 'HIGH' },
-  '.cf': { threat: 'Malicious short-lived payloads', rating: 'HIGH' },
+  '.cf': { threat: 'Short-lived phishing payloads', rating: 'HIGH' },
   '.gq': { threat: 'Brand impersonation kits', rating: 'HIGH' },
 };
 
@@ -73,8 +74,8 @@ export default function ThreatIntel() {
     const meta = TLD_METADATA[tld] || {};
     return {
       tld,
-      primaryThreat: meta.threat || 'Elevated phishing & spam abuse heuristics',
-      rating: meta.rating || 'MEDIUM',
+      primaryThreat: meta.threat || 'Elevated phishing & spam heuristics',
+      rating: meta.rating || 'SUSPICIOUS',
     };
   });
 
@@ -87,161 +88,181 @@ export default function ThreatIntel() {
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="panel p-6 bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-900/40">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-xs font-semibold uppercase tracking-wider text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20">
-            Threat Intelligence Feed
-          </span>
+      <PageHeader
+        title="Threat Intelligence Registry"
+        description="Known indicators of compromise, abused top-level domains, and enterprise brand impersonation signatures."
+      />
+
+      {/* Equal KPI Row */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Cataloged Threat IOCs</span>
+            <Database className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-white">
+              {threats.length}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">Active domains tracked in registry</p>
+          </div>
         </div>
-        <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-          Indicators of Compromise &amp; Global Phishing Registry
-        </h1>
-        <p className="text-sm text-slate-400 mt-1 max-w-2xl">
-          Live repository of active adversary infrastructure, typosquatting domains, and high-risk TLD telemetry cataloged in our SQLite database.
-        </p>
+
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Monitored High-Risk TLDs</span>
+            <Globe className="w-4 h-4 text-amber-400" />
+          </div>
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-amber-400">
+              {RISKY_TLDS.length}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">Suffixes scored by threat heuristics</p>
+          </div>
+        </div>
+
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Protected Brand Targets</span>
+            <ShieldAlert className="w-4 h-4 text-rose-400" />
+          </div>
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-rose-400">
+              {BRAND_TARGETS.length}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">Enterprise brands protected from spoofing</p>
+          </div>
+        </div>
       </div>
 
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="panel p-5 space-y-1">
-          <span className="text-xs text-slate-400 font-medium">Cataloged Threat Vectors</span>
-          <div className="text-2xl font-bold font-mono text-white">{threats.length} Active IOCs</div>
-          <p className="text-[11px] text-slate-500 font-mono">SQLite threat registry index</p>
-        </div>
-
-        <div className="panel p-5 space-y-1">
-          <span className="text-xs text-slate-400 font-medium">Monitored High-Risk TLDs</span>
-          <div className="text-2xl font-bold font-mono text-amber-400">{RISKY_TLDS.length} Suffixes</div>
-          <p className="text-[11px] text-slate-500 font-mono">Synchronized with heuristic engine</p>
-        </div>
-
-        <div className="panel p-5 space-y-1">
-          <span className="text-xs text-slate-400 font-medium">High-Value Brand Targets</span>
-          <div className="text-2xl font-bold font-mono text-rose-400">{BRAND_TARGETS.length} Enterprise Brands</div>
-          <p className="text-[11px] text-slate-500 font-mono">Automated impersonation detection</p>
-        </div>
-      </div>
-
-      {/* Main IOC Table & Watchlist Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Active IOC Table */}
-        <div className="lg:col-span-2 panel p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+      {/* Parallel 2-Column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left: Live Threat IOC Registry Table */}
+        <div className="lg:col-span-8 soc-panel flex flex-col overflow-hidden">
+          <div className="soc-panel-header min-h-[60px]">
             <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
                 <Database className="w-4 h-4 text-emerald-400" />
-                Live Threat IOC Registry
+                <span>Live Threat IOC Registry</span>
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Known malicious domains indexed for proactive blocking</p>
             </div>
 
-            <div className="relative min-w-[220px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Filter IOCs..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-lg py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 font-mono"
+                className="soc-input h-8 w-full pl-8 pr-3 text-xs font-mono"
               />
             </div>
           </div>
 
-          <div className="divide-y divide-slate-800/80">
+          <div className="overflow-x-auto max-h-[520px] overflow-y-auto flex-1">
             {loading ? (
-              <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-2">
+              <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-2">
                 <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-                <span className="text-xs font-mono">Loading Threat Feed...</span>
+                <span className="text-xs">Loading threat intelligence feed...</span>
               </div>
             ) : filteredThreats.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400 font-mono">No matching threat indicators found.</p>
+              <p className="py-12 text-center text-xs text-slate-500">
+                No matching threat indicators found.
+              </p>
             ) : (
-              filteredThreats.map((ioc) => (
-                <div key={ioc.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-white">{ioc.domain}</span>
-                      <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                        ioc.risk_level === 'CRITICAL' ? 'badge-critical' : 'badge-suspicious'
-                      }`}>
-                        {ioc.risk_level}
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400 bg-slate-800/60 px-2 py-0.5 rounded">
-                        {ioc.threat_type}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400">{ioc.description}</p>
-                  </div>
-
-                  <button
-                    onClick={() => navigate(`/scanner?url=${encodeURIComponent(`http://${ioc.domain}`)}`)}
-                    className="self-start sm:self-center flex items-center gap-1 px-2.5 py-1 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded transition-colors shrink-0"
-                  >
-                    Inspect
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
-                </div>
-              ))
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 z-10 bg-[#131922] text-[11px] font-medium uppercase tracking-wider text-slate-400 border-b border-white/[0.07]">
+                  <tr>
+                    <th className="px-4 py-3">Domain</th>
+                    <th className="px-4 py-3">Severity</th>
+                    <th className="px-4 py-3">Category</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05] text-xs">
+                  {filteredThreats.map((ioc) => (
+                    <tr key={ioc.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3 align-top">
+                        <div className="font-mono font-medium text-white">{ioc.domain}</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{ioc.description}</div>
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
+                        <SeverityBadge level={ioc.risk_level} />
+                      </td>
+                      <td className="px-4 py-3 align-top whitespace-nowrap">
+                        <span className="font-mono text-[11px] text-slate-300 bg-[#131922] border border-white/[0.07] px-2 py-0.5 rounded">
+                          {ioc.threat_type}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                        <button
+                          onClick={() => navigate(`/scanner?url=${encodeURIComponent(`http://${ioc.domain}`)}`)}
+                          className="inline-flex items-center gap-1.5 px-2.5 h-7 text-xs font-medium text-slate-300 hover:text-white bg-[#131922] hover:bg-[#1A2230] border border-white/[0.08] rounded transition-colors"
+                        >
+                          <span>Inspect</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </div>
 
-        {/* Right Column: Canonical Watchlists */}
-        <div className="space-y-6">
-          {/* Targeted Brands Watchlist */}
-          <div className="panel p-6 space-y-4">
-            <div className="pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-rose-400" />
-                Targeted Brand Watchlist ({watchlistBrands.length})
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Protected brand keywords monitored in hostnames</p>
-            </div>
-
-            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-              {watchlistBrands.map((b) => (
-                <div key={b.id} className="flex items-center justify-between text-xs">
-                  <div>
-                    <span className="font-semibold text-slate-200 block">{b.name}</span>
-                    <span className="text-[10px] text-slate-500">{b.category}</span>
-                  </div>
-                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                    b.risk === 'CRITICAL' ? 'badge-critical' : 'badge-suspicious'
-                  }`}>
-                    {b.risk}
-                  </span>
-                </div>
-              ))}
-            </div>
+        {/* Right: Targeted Brand Watchlist */}
+        <div className="lg:col-span-4 soc-panel flex flex-col overflow-hidden">
+          <div className="soc-panel-header min-h-[60px]">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-400" />
+              <span>Targeted Brand Watchlist</span>
+            </h2>
+            <span className="font-mono tabular-nums text-xs text-slate-400">
+              {watchlistBrands.length}
+            </span>
           </div>
 
-          {/* High Risk TLDs */}
-          <div className="panel p-6 space-y-4">
-            <div className="pb-3 border-b border-slate-800">
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <Globe className="w-4 h-4 text-amber-400" />
-                High-Risk TLD Watchlist ({riskyTldList.length})
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Suffixes flagged by the canonical heuristic engine</p>
-            </div>
-
-            <div className="space-y-2 font-mono text-xs max-h-72 overflow-y-auto pr-1">
-              {riskyTldList.map((item) => (
-                <div key={item.tld} className="p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="font-bold text-white block">{item.tld}</span>
-                    <span className="text-[10px] text-slate-400 font-sans truncate block">{item.primaryThreat}</span>
-                  </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                    item.rating === 'CRITICAL' ? 'badge-critical' : 'badge-suspicious'
-                  }`}>
-                    {item.rating}
-                  </span>
+          <div className="max-h-[520px] overflow-y-auto divide-y divide-white/[0.05] flex-1">
+            {watchlistBrands.map((b) => (
+              <div
+                key={b.id}
+                className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-slate-200 truncate">{b.name}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{b.category}</div>
                 </div>
-              ))}
-            </div>
+                <SeverityBadge level={b.risk} />
+              </div>
+            ))}
           </div>
+        </div>
+      </div>
+
+      {/* High-Risk TLD Registry */}
+      <div className="soc-panel overflow-hidden">
+        <div className="soc-panel-header">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <Globe className="w-4 h-4 text-amber-400" />
+            <span>Monitored High-Risk TLDs ({riskyTldList.length})</span>
+          </h2>
+          <span className="text-xs text-slate-400">Canonical heuristic engine suffixes</span>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {riskyTldList.map((item) => (
+            <div
+              key={item.tld}
+              className="p-3 rounded-md bg-[#07090D] border border-white/[0.07] flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="font-mono text-xs font-semibold text-white">{item.tld}</div>
+                <div className="text-[11px] text-slate-400 truncate mt-0.5">{item.primaryThreat}</div>
+              </div>
+              <SeverityBadge level={item.rating} />
+            </div>
+          ))}
         </div>
       </div>
     </div>

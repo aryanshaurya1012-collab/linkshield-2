@@ -3,168 +3,230 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
-    @apply bg-[#0a0e17] text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200;
-    background-color: #0a0e17;
-    background-image: 
-      radial-gradient(at 0% 0%, rgba(14, 165, 233, 0.12) 0px, transparent 45%),
-      radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.1) 0px, transparent 45%),
-      radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.08) 0px, transparent 50%);
-    background-attachment: fixed;
+    background-color: #07090D;
+    color: #F1F5F9;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
     min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body {
+    @apply antialiased selection:bg-emerald-500/20 selection:text-emerald-200;
   }
 }
 
 @layer components {
-  .panel {
-    @apply bg-slate-900/85 border border-slate-800/90 rounded-xl shadow-xl backdrop-blur-md;
+  .soc-panel {
+    @apply bg-[#0D1117] border border-white/[0.08] rounded-lg;
   }
 
-  .panel-interactive {
-    @apply panel transition-all duration-200 hover:border-slate-700 hover:bg-slate-900;
+  .soc-panel-hover {
+    @apply soc-panel transition-colors hover:border-white/[0.16];
   }
-  
+
+  .soc-panel-header {
+    @apply px-5 py-3.5 border-b border-white/[0.07] flex items-center justify-between gap-4;
+  }
+
+  .soc-input {
+    @apply h-10 bg-[#07090D] border border-white/[0.1] rounded-md px-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/70 focus:ring-1 focus:ring-emerald-500/40 transition-colors;
+  }
+
+  .soc-btn-primary {
+    @apply h-10 px-4 bg-emerald-500 hover:bg-emerald-400 text-[#07090D] font-semibold text-sm rounded-md inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .soc-btn-secondary {
+    @apply h-10 px-3.5 bg-[#131922] hover:bg-[#1A2230] text-slate-200 border border-white/[0.09] font-medium text-sm rounded-md inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
   .badge-clean {
-    @apply bg-emerald-500/15 text-emerald-400 border border-emerald-500/30;
+    @apply inline-flex items-center h-5 px-2 text-[11px] font-semibold tracking-wide uppercase rounded border bg-emerald-500/10 text-emerald-400 border-emerald-500/25;
   }
 
+  .badge-low,
   .badge-suspicious {
-    @apply bg-amber-500/15 text-amber-400 border border-amber-500/30;
+    @apply inline-flex items-center h-5 px-2 text-[11px] font-semibold tracking-wide uppercase rounded border bg-amber-500/10 text-amber-400 border-amber-500/25;
+  }
+
+  .badge-high {
+    @apply inline-flex items-center h-5 px-2 text-[11px] font-semibold tracking-wide uppercase rounded border bg-orange-500/10 text-orange-400 border-orange-500/25;
   }
 
   .badge-critical {
-    @apply bg-rose-500/15 text-rose-400 border border-rose-500/30;
+    @apply inline-flex items-center h-5 px-2 text-[11px] font-semibold tracking-wide uppercase rounded border bg-rose-500/10 text-rose-400 border-rose-500/25;
   }
 
   .badge-neutral {
-    @apply bg-slate-800 text-slate-300 border border-slate-700;
+    @apply inline-flex items-center h-5 px-2 text-[11px] font-semibold tracking-wide uppercase rounded border bg-[#131922] text-slate-300 border-white/[0.09];
   }
 }
 
-/* Modern crisp dark scrollbar */
+.hero-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Thin subtle console scrollbar */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0e17;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #1E2633;
   border-radius: 9999px;
-  border: 1px solid #334155;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #2C3649;
 }
 
 /* ==========================================================================
-   Clerk High-Contrast Dark Theme Overrides
-   Ensures crystal-clear readability for headers, inputs, social buttons & text
+   Clerk High-Contrast Obsidian Theme Overrides
    ========================================================================== */
+.cl-rootBox {
+  width: 100%;
+  max-width: 400px;
+}
+
+.cl-cardBox {
+  box-shadow: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.5rem !important;
+  background-color: #0D1117 !important;
+  overflow: hidden !important;
+}
+
 .cl-card {
-  background-color: #0f172a !important;
-  border: 1px solid #334155 !important;
-  color: #f8fafc !important;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75) !important;
+  background-color: #0D1117 !important;
+  border: none !important;
+  color: #F1F5F9 !important;
+  box-shadow: none !important;
+  padding: 1.75rem !important;
 }
 
 .cl-headerTitle {
-  color: #f8fafc !important;
-  font-weight: 800 !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  font-size: 1.25rem !important;
+  letter-spacing: -0.02em !important;
 }
 
 .cl-headerSubtitle {
-  color: #94a3b8 !important;
+  color: #94A3B8 !important;
+  font-size: 0.875rem !important;
 }
 
 .cl-socialButtonsBlockButton {
-  background-color: #020617 !important;
-  border: 1px solid #334155 !important;
-  color: #f8fafc !important;
+  background-color: #131922 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  color: #F1F5F9 !important;
+  border-radius: 0.375rem !important;
+  height: 2.5rem !important;
 }
 
 .cl-socialButtonsBlockButtonText {
-  color: #f8fafc !important;
-  font-weight: 600 !important;
+  color: #F1F5F9 !important;
+  font-weight: 500 !important;
+  font-size: 0.875rem !important;
 }
 
 .cl-socialButtonsBlockButton:hover {
-  background-color: #1e293b !important;
-  border-color: #475569 !important;
+  background-color: #1A2230 !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
 .cl-dividerLine {
-  background-color: #334155 !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 .cl-dividerText {
-  color: #94a3b8 !important;
+  color: #64748B !important;
   font-weight: 500 !important;
+  font-size: 0.75rem !important;
 }
 
 .cl-formFieldLabel {
-  color: #e2e8f0 !important;
-  font-weight: 600 !important;
+  color: #CBD5E1 !important;
+  font-weight: 500 !important;
+  font-size: 0.8125rem !important;
 }
 
 .cl-formFieldInput {
-  background-color: #020617 !important;
-  border: 1px solid #334155 !important;
-  color: #f8fafc !important;
-  border-radius: 0.75rem !important;
+  background-color: #07090D !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #F1F5F9 !important;
+  border-radius: 0.375rem !important;
+  height: 2.5rem !important;
+  font-size: 0.875rem !important;
 }
 
 .cl-formFieldInput::placeholder {
-  color: #64748b !important;
+  color: #64748B !important;
 }
 
 .cl-formFieldInput:focus {
-  border-color: #10b981 !important;
-  box-shadow: 0 0 0 1px #10b981 !important;
-  background-color: #020617 !important;
+  border-color: rgba(16, 185, 129, 0.7) !important;
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.4) !important;
+  background-color: #07090D !important;
 }
 
 .cl-formButtonPrimary {
-  background-color: #10b981 !important;
-  color: #020617 !important;
-  font-weight: 700 !important;
-  border-radius: 0.75rem !important;
+  background-color: #10B981 !important;
+  color: #07090D !important;
+  font-weight: 600 !important;
+  border-radius: 0.375rem !important;
+  height: 2.5rem !important;
+  font-size: 0.875rem !important;
 }
 
 .cl-formButtonPrimary:hover {
-  background-color: #059669 !important;
+  background-color: #34D399 !important;
+}
+
+.cl-footer {
+  background: #0B0E14 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
 }
 
 .cl-footerActionText {
-  color: #94a3b8 !important;
+  color: #94A3B8 !important;
 }
 
 .cl-footerActionLink {
-  color: #34d399 !important;
+  color: #10B981 !important;
   font-weight: 600 !important;
 }
 
 .cl-footerActionLink:hover {
-  color: #6ee7b7 !important;
+  color: #34D399 !important;
 }
 
 .cl-identityPreviewText {
-  color: #f8fafc !important;
+  color: #F1F5F9 !important;
 }
 
-.cl-identityPreviewEditButton {
-  color: #34d399 !important;
-}
-
+.cl-identityPreviewEditButton,
 .cl-formResendCodeLink {
-  color: #34d399 !important;
+  color: #10B981 !important;
 }
 
 .cl-otpCodeFieldInput {
-  background-color: #020617 !important;
-  border: 1px solid #334155 !important;
-  color: #f8fafc !important;
+  background-color: #07090D !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #F1F5F9 !important;
 }
 
 /* ==========================================================================
@@ -173,18 +235,16 @@
 @media print {
   body {
     background: #ffffff !important;
-    background-image: none !important;
     color: #0f172a !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  .panel,
-  .panel-interactive {
+  .soc-panel,
+  .soc-panel-hover {
     background: #ffffff !important;
     border: 1px solid #cbd5e1 !important;
     box-shadow: none !important;
-    backdrop-filter: none !important;
     color: #0f172a !important;
     break-inside: avoid;
   }
@@ -203,10 +263,17 @@
     border-color: #86efac !important;
   }
 
+  .badge-low,
   .badge-suspicious {
     background-color: #fef3c7 !important;
     color: #92400e !important;
     border-color: #fcd34d !important;
+  }
+
+  .badge-high {
+    background-color: #ffedd5 !important;
+    color: #9a3412 !important;
+    border-color: #fdba74 !important;
   }
 
   .badge-critical {

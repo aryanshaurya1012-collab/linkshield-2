@@ -1,10 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ShieldCheck, ShieldAlert, Activity, ArrowUpRight, 
+import {
+  ShieldCheck, ShieldAlert, Activity, ArrowUpRight,
   Search, Server, Lock, ExternalLink, Loader2
 } from 'lucide-react';
 import { api } from '../utils/api';
+import PageHeader from '../components/PageHeader';
+import SeverityBadge from '../components/SeverityBadge';
 
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
@@ -18,7 +20,7 @@ export default function Dashboard() {
       setLoading(true);
       const [statsData, threatsData] = await Promise.all([
         api.getStats(),
-        api.getThreats()
+        api.getThreats(),
       ]);
       setStats(statsData);
       setRecentThreats(threatsData.slice(0, 5));
@@ -39,190 +41,183 @@ export default function Dashboard() {
     navigate(`/scanner?url=${encodeURIComponent(quickUrl.trim())}`);
   };
 
+  const cleanRate = stats?.totalScans
+    ? `${Math.round((stats.cleanDomains / stats.totalScans) * 100)}%`
+    : '100%';
+
   return (
     <div className="space-y-6">
-      {/* Top Banner / Welcome */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 panel p-6 bg-gradient-to-r from-slate-900/90 via-slate-900/70 to-slate-900/40">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
-              Security Operations Center
-            </span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Threat Intelligence &amp; Link Posture
-          </h1>
-          <p className="text-sm text-slate-400 mt-1 max-w-2xl">
-            Real-time link auditing, DNS/TLS forensic telemetry, and automated phishing protection backed by persistent SQLite storage.
-          </p>
-        </div>
+      <PageHeader
+        title="Security Operations Overview"
+        description="Live threat posture, audited inspection metrics, and active phishing infrastructure telemetry."
+        actions={
+          <form onSubmit={handleQuickScan} className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[340px]">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Quick inspect URL..."
+                value={quickUrl}
+                onChange={(e) => setQuickUrl(e.target.value)}
+                className="soc-input h-10 w-full pl-9 pr-3 text-xs font-mono"
+              />
+            </div>
+            <button type="submit" className="soc-btn-primary h-10 px-4 shrink-0">
+              <span>Inspect</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
+          </form>
+        }
+      />
 
-        {/* Quick Scan Input */}
-        <form onSubmit={handleQuickScan} className="flex items-center gap-2 w-full md:w-auto md:min-w-[340px]">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Quick inspect URL..."
-              value={quickUrl}
-              onChange={(e) => setQuickUrl(e.target.value)}
-              className="w-full bg-slate-950/80 border border-slate-800 rounded-lg py-2 pl-9 pr-3 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/40 font-mono transition-all"
-            />
-          </div>
-          <button
-            type="submit"
-            className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold text-xs rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
-          >
-            Inspect
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        </form>
-      </div>
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="panel p-5 space-y-2">
+      {/* Uniform 4-Card KPI Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
           <div className="flex items-center justify-between text-slate-400">
             <span className="text-xs font-medium">Total Vectors Scanned</span>
-            <Activity className="w-4 h-4 text-sky-400" />
+            <Activity className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-white">
-            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : stats?.totalScans || 0}
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-white">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : stats?.totalScans || 0}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">Inspections recorded in workspace</p>
           </div>
-          <p className="text-[11px] text-slate-400">Audit logs recorded in SQLite</p>
         </div>
 
-        <div className="panel p-5 space-y-2">
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium">Threats Neutralized</span>
+            <span className="text-xs font-medium">Threats Detected</span>
             <ShieldAlert className="w-4 h-4 text-rose-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-rose-400">
-            {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-400" /> : stats?.threatsBlocked || 0}
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-rose-400">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : stats?.threatsBlocked || 0}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">High &amp; critical verdicts flagged</p>
           </div>
-          <p className="text-[11px] text-slate-400">Critical &amp; High Phishing Indicators</p>
         </div>
 
-        <div className="panel p-5 space-y-2">
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium">Clean Domain Rate</span>
+            <span className="text-xs font-medium">Clean Verdict Rate</span>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-emerald-400">
-            {loading ? (
-              <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-            ) : (
-              `${stats?.totalScans ? Math.round((stats.cleanDomains / stats.totalScans) * 100) : 100}%`
-            )}
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-emerald-400">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : cleanRate}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">Verified benign targets</p>
           </div>
-          <p className="text-[11px] text-slate-400">Verified allowlisted destinations</p>
         </div>
 
-        <div className="panel p-5 space-y-2">
+        <div className="soc-panel p-5 flex flex-col justify-between h-full">
           <div className="flex items-center justify-between text-slate-400">
-            <span className="text-xs font-medium">Avg Shannon Entropy</span>
+            <span className="text-xs font-medium">Mean Host Entropy</span>
             <Server className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="text-2xl font-bold font-mono text-amber-300">
-            {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-400" /> : `${stats?.avgEntropy || 2.85} H(X)`}
+          <div className="mt-3">
+            <div className="text-3xl font-semibold font-mono tabular-nums text-amber-300">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : `${stats?.avgEntropy || 0}`}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">DGA alert baseline: &gt; 3.80 H(X)</p>
           </div>
-          <p className="text-[11px] text-slate-400">DGA alert threshold: &gt; 3.80</p>
         </div>
       </div>
 
-      {/* Main Grid: Threat Activity & System Diagnostics */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Recent Threat Indicators */}
-        <div className="lg:col-span-2 panel p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-rose-400" />
-                Live Phishing Feeds &amp; Emerging Indicators
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Known malicious targets identified in real-time auditing</p>
-            </div>
+      {/* Parallel 12-Col Grid: Recent Threats & Engine Modules */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-8 soc-panel flex flex-col overflow-hidden">
+          <div className="soc-panel-header min-h-[58px]">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-400" />
+              <span>Emerging Threat Indicators</span>
+            </h2>
             <button
               onClick={() => navigate('/intel')}
-              className="text-xs font-medium text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1 transition-colors"
             >
-              View All IOCs
+              <span>View All IOCs</span>
               <ExternalLink className="w-3 h-3" />
             </button>
           </div>
 
-          <div className="divide-y divide-slate-800/80">
+          <div className="overflow-x-auto flex-1">
             {recentThreats.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400 font-mono">No threat signatures cataloged yet.</p>
+              <p className="py-10 text-center text-xs text-slate-500">
+                No threat signatures cataloged yet.
+              </p>
             ) : (
-              recentThreats.map((ioc) => (
-                <div key={ioc.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-white font-semibold">{ioc.domain}</span>
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold ${
-                        ioc.risk_level === 'CRITICAL' ? 'badge-critical' : 'badge-suspicious'
-                      }`}>
-                        {ioc.risk_level}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400">{ioc.description}</p>
-                  </div>
-
-                  <button
-                    onClick={() => navigate(`/scanner?url=${encodeURIComponent(`http://${ioc.domain}`)}`)}
-                    className="self-start sm:self-center px-2.5 py-1 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded transition-colors"
-                  >
-                    Investigate
-                  </button>
-                </div>
-              ))
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-[#131922] text-[11px] font-medium uppercase tracking-wider text-slate-400 border-b border-white/[0.07]">
+                  <tr>
+                    <th className="px-4 py-3">Domain</th>
+                    <th className="px-4 py-3">Severity</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.05] text-xs">
+                  {recentThreats.map((ioc) => (
+                    <tr key={ioc.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-medium text-white">{ioc.domain}</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{ioc.description}</div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <SeverityBadge level={ioc.risk_level} />
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => navigate(`/scanner?url=${encodeURIComponent(`http://${ioc.domain}`)}`)}
+                          className="inline-flex items-center gap-1.5 px-2.5 h-7 text-xs font-medium text-slate-300 hover:text-white bg-[#131922] hover:bg-[#1A2230] border border-white/[0.08] rounded transition-colors"
+                        >
+                          <span>Investigate</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </div>
 
-        {/* Right Column: Engine Telemetry & Security Protocols */}
-        <div className="panel p-6 space-y-5">
-          <div className="pb-3 border-b border-slate-800">
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+        <div className="lg:col-span-4 soc-panel flex flex-col overflow-hidden">
+          <div className="soc-panel-header min-h-[58px]">
+            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
               <Lock className="w-4 h-4 text-emerald-400" />
-              Engine Architecture
+              <span>Active Inspection Modules</span>
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">Active automated inspection modules</p>
           </div>
 
-          <div className="space-y-3.5">
-            <div className="flex items-start gap-3">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
-              <div>
-                <span className="text-xs font-semibold text-slate-200">Live DNS Resolution</span>
-                <p className="text-[11px] text-slate-400">Queries A, AAAA, MX, NS, and TXT SPF records directly via Node.js async resolvers.</p>
+          <div className="p-5 space-y-4 flex-1">
+            {[
+              {
+                title: 'Asynchronous DNS Telemetry',
+                desc: 'Resolves A/AAAA, MX, NS, SPF, DMARC, and CAA records directly.',
+              },
+              {
+                title: 'X.509 / TLS Chain Inspection',
+                desc: 'Verifies CA trust, expiry window, SAN coverage, and cipher suites.',
+              },
+              {
+                title: 'RDAP & Threat Intelligence Feeds',
+                desc: 'Checks newly registered domain age alongside OpenPhish and URLhaus.',
+              },
+              {
+                title: 'Persistent Audit Archive',
+                desc: 'User-scoped forensic retention with shareable permalinks and CSV exports.',
+              },
+            ].map((mod) => (
+              <div key={mod.title} className="flex items-start gap-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
+                <div>
+                  <span className="text-xs font-semibold text-slate-200 block">{mod.title}</span>
+                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{mod.desc}</p>
+                </div>
               </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
-              <div>
-                <span className="text-xs font-semibold text-slate-200">Real-Time TLS/SSL Handshake</span>
-                <p className="text-[11px] text-slate-400">Inspects live certificate validity, issuer authority, expiration timeline, and cipher suites.</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
-              <div>
-                <span className="text-xs font-semibold text-slate-200">Security Header Audit</span>
-                <p className="text-[11px] text-slate-400">Verifies HSTS enforcement, Content Security Policy (CSP), and clickjacking safeguards.</p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-2 h-2 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
-              <div>
-                <span className="text-xs font-semibold text-slate-200">Persistent SQLite Vault</span>
-                <p className="text-[11px] text-slate-400">Disk-backed relational database storage for audit trails, users, and threat intelligence.</p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>

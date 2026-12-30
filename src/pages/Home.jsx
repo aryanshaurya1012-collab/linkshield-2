@@ -2,16 +2,17 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight, XCircle, Globe, Lock, Server,
-  ShieldAlert, Loader2, Sparkles, Activity
+  ShieldAlert, Loader2, Activity, Radar, ShieldCheck, Layers
 } from 'lucide-react';
 import { api } from '../utils/api';
+import SeverityBadge from '../components/SeverityBadge';
 
 const PRESETS = [
-  { label: 'GitHub (Safe)', url: 'https://github.com', type: 'clean' },
-  { label: 'Cloudflare (Safe)', url: 'https://cloudflare.com', type: 'clean' },
-  { label: 'Sim Phish: High Entropy DGA', url: 'https://z9r2k7m4v9p1q6w8.example-relay.net', type: 'warn' },
-  { label: 'Sim Phish: Risky .top', url: 'http://crypto-wallet-auth.top', type: 'high' },
-  { label: 'Sim Phish: PayPal Spoof', url: 'https://signin-auth-secure-paypal.xyz', type: 'critical' },
+  { label: 'github.com', url: 'https://github.com' },
+  { label: 'cloudflare.com', url: 'https://cloudflare.com' },
+  { label: 'High-Entropy DGA', url: 'https://z9r2k7m4v9p1q6w8.example-relay.net' },
+  { label: 'Risky .top Host', url: 'http://crypto-wallet-auth.top' },
+  { label: 'PayPal Spoof Vector', url: 'https://signin-auth-secure-paypal.xyz' },
 ];
 
 export default function Home({ user }) {
@@ -20,25 +21,25 @@ export default function Home({ user }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [stats, setStats] = useState(null);
-  const [tickerItems, setTickerItems] = useState([]);
+  const [recentDetections, setRecentDetections] = useState([]);
   const navigate = useNavigate();
 
   const loadTelemetry = useCallback(async () => {
     try {
       const [statsData, threatsData] = await Promise.all([
         api.getStats(),
-        api.getThreats()
+        api.getThreats(),
       ]);
       setStats(statsData);
-      setTickerItems(
-        threatsData.slice(0, 6).map((t) => ({
+      setRecentDetections(
+        threatsData.slice(0, 4).map((t) => ({
           domain: t.domain,
           status: t.risk_level,
-          tag: t.threat_type
+          tag: t.threat_type,
         }))
       );
     } catch {
-      // Keep clean empty baseline if backend telemetry isn't reachable yet
+      // Keep clean baseline if telemetry endpoint is temporarily unavailable
     }
   }, []);
 
@@ -65,93 +66,60 @@ export default function Home({ user }) {
     }
   };
 
-  const getScoreBadge = (score) => {
-    if (score >= 75) return { color: 'text-rose-400 bg-rose-500/10 border-rose-500/30', label: 'CRITICAL THREAT' };
-    if (score >= 50) return { color: 'text-rose-400 bg-rose-500/10 border-rose-500/30', label: 'HIGH RISK' };
-    if (score >= 25) return { color: 'text-amber-400 bg-amber-500/10 border-amber-500/30', label: 'SUSPICIOUS' };
-    return { color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30', label: 'CLEAN & SAFE' };
-  };
-
   const cleanRate = stats?.totalScans
     ? `${Math.round((stats.cleanDomains / stats.totalScans) * 100)}%`
     : '—';
 
   return (
-    <div className="space-y-16 pb-16">
-      {/* Real-time Threat Ticker fed from SQLite Threat Intel */}
-      <div className="w-full overflow-hidden border-y border-slate-800/80 bg-slate-950/70 py-2.5 px-4 -mt-2 rounded-xl">
-        <div className="flex items-center gap-6 overflow-x-auto no-scrollbar text-xs">
-          <div className="flex items-center gap-2 text-emerald-400 font-mono text-[11px] font-bold shrink-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            LIVE RADAR:
+    <div className="space-y-16 pb-20">
+      {/* Hero Section with Architectural Dot Grid */}
+      <section className="relative overflow-hidden border-b border-white/[0.06]">
+        <div className="hero-dot-grid absolute inset-0 pointer-events-none" />
+        <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 pt-12 pb-16 text-center space-y-7">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-[#0D1117] border border-white/[0.09] text-emerald-400 text-xs font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Real-Time DNS &middot; TLS Handshake &middot; Threat Intelligence</span>
           </div>
-          {tickerItems.length === 0 ? (
-            <span className="font-mono text-[11px] text-slate-500">
-              Awaiting threat feed telemetry...
-            </span>
-          ) : (
-            <div className="flex items-center gap-6 shrink-0">
-              {tickerItems.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-2 font-mono text-[11px] text-slate-300">
-                  <span className="text-slate-400">{item.domain}</span>
-                  <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                    item.status === 'CLEAN' ? 'badge-clean' :
-                    item.status === 'MEDIUM' || item.status === 'SUSPICIOUS' ? 'badge-suspicious' :
-                    'badge-critical'
-                  }`}>
-                    {item.status}
-                  </span>
-                  <span className="text-slate-600">&bull;</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* Hero Section */}
-      <div className="relative text-center pt-2 pb-4 max-w-4xl mx-auto space-y-6">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono font-medium shadow-sm">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Real-Time DNS &bull; TLS Handshake &bull; SQLite Threat Hub</span>
-        </div>
+          <h1 className="text-4xl sm:text-5xl font-bold text-white tracking-tight leading-[1.12] max-w-3xl mx-auto">
+            Precision Phishing Defense &amp;
+            <span className="block text-emerald-400 mt-1">Forensic Link Intelligence</span>
+          </h1>
 
-        <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12]">
-          Next-Generation Phishing Defense &amp; <br />
-          <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400 bg-clip-text text-transparent">
-            Forensic Link Intelligence
-          </span>
-        </h1>
+          <p className="text-sm sm:text-base text-slate-400 max-w-2xl mx-auto leading-relaxed font-sans">
+            Inspect suspicious URLs against live DNS records, TLS certificates, RDAP domain age, redirect chains, and external threat feeds in milliseconds.
+          </p>
 
-        <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
-          Inspect suspicious links, verify live SSL certificates, resolve asynchronous DNS records, and detect zero-day phishing infrastructure backed by persistent relational storage.
-        </p>
-
-        {/* Big Search / Scan Box */}
-        <div className="pt-2 max-w-3xl mx-auto">
-          <div className="panel p-3.5 sm:p-5 border-slate-700 bg-slate-900/90 shadow-2xl rounded-2xl">
-            <form onSubmit={(e) => { e.preventDefault(); handleScan(); }} className="flex flex-col sm:flex-row gap-2.5">
+          {/* Unified Command Bar */}
+          <div className="max-w-2xl mx-auto space-y-3 pt-1">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleScan();
+              }}
+              className="p-1.5 bg-[#0D1117] border border-white/[0.12] rounded-lg flex flex-col sm:flex-row gap-2 focus-within:border-emerald-500/60 transition-colors shadow-xl"
+            >
               <div className="relative flex-1">
-                <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Globe className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Enter URL to inspect (e.g. https://github.com)..."
+                  placeholder="Enter target URL (e.g. https://github.com)..."
                   value={url}
                   disabled={isScanning}
                   onChange={(e) => setUrl(e.target.value)}
-                  className="w-full bg-slate-950/90 border border-slate-700 rounded-xl py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500 font-mono transition-colors"
+                  className="w-full h-11 bg-[#07090D] border border-white/[0.06] rounded-md pl-10 pr-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none font-mono"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isScanning || !url.trim()}
-                className="px-6 py-3.5 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-slate-950 font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 shrink-0 active:scale-[0.98]"
+                className="h-11 px-5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-[#07090D] font-semibold text-sm rounded-md transition-colors flex items-center justify-center gap-2 shrink-0"
               >
                 {isScanning ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Scanning...</span>
+                    <span>Scanning</span>
                   </>
                 ) : (
                   <>
@@ -162,9 +130,9 @@ export default function Home({ user }) {
               </button>
             </form>
 
-            {/* Quick Test Vectors */}
-            <div className="flex flex-wrap items-center gap-2 mt-3.5 pt-3.5 border-t border-slate-800/80 text-xs text-slate-400">
-              <span className="font-mono text-[11px] text-slate-500">Sample Presets:</span>
+            {/* Centered Quick Test Vectors */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <span className="text-xs text-slate-500 font-medium mr-1">Quick Test Vectors:</span>
               {PRESETS.map((p) => (
                 <button
                   key={p.label}
@@ -174,249 +142,332 @@ export default function Home({ user }) {
                     setUrl(p.url);
                     handleScan(p.url);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 text-xs font-mono transition-colors"
+                  className="h-7 px-3 rounded-md bg-[#0D1117] hover:bg-[#131922] text-slate-300 hover:text-white border border-white/[0.08] text-xs font-mono transition-colors inline-flex items-center"
                 >
                   {p.label}
                 </button>
               ))}
             </div>
+
+            {isScanning && (
+              <div className="soc-panel px-4 py-2.5 flex items-center justify-center gap-2 text-xs text-emerald-400">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Executing live DNS, TLS handshake &amp; external threat feed inspection...</span>
+              </div>
+            )}
+
+            {error && (
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs flex items-center justify-center gap-2">
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span className="font-mono">{error}</span>
+              </div>
+            )}
           </div>
-
-          {isScanning && (
-            <div className="mt-3 flex items-center justify-center gap-2 p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-emerald-400 animate-in fade-in">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Executing live DNS, TLS &amp; heuristic inspection...</span>
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-3 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-mono flex items-center justify-center gap-2">
-              <XCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
         </div>
-      </div>
+      </section>
 
       {/* Live Scan Verdict Banner */}
       {result && (
-        <div className="max-w-4xl mx-auto panel p-6 sm:p-8 border-slate-700 bg-slate-900/95 space-y-6 animate-in fade-in duration-300 rounded-2xl shadow-2xl">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-800">
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${getScoreBadge(result.score).color}`}>
-                  {getScoreBadge(result.score).label}
-                </span>
-                <span className="text-xs font-mono text-slate-400">
-                  Resolved IP: <strong className="text-slate-200">{result.ip}</strong>
-                </span>
-                <span className="text-xs font-mono text-slate-400">
-                  Host: <strong className="text-slate-200">{result.hostname}</strong>
-                </span>
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-6">
+          <div className="soc-panel p-6 space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pb-5 border-b border-white/[0.07]">
+              <div className="space-y-2 min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <SeverityBadge level={result.riskLevel} />
+                  <span className="text-xs text-slate-400">
+                    IP: <strong className="font-mono text-slate-200 tabular-nums">{result.ip || 'Unresolved'}</strong>
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    Host: <strong className="font-mono text-slate-200">{result.hostname}</strong>
+                  </span>
+                </div>
+
+                <h2 className="text-lg font-semibold text-white font-mono break-all">
+                  {result.url}
+                </h2>
+
+                <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+                  {result.score >= 50
+                    ? 'High-confidence threat indicators identified. Avoid credential submission or payload interaction.'
+                    : result.score >= 25
+                    ? 'Suspicious domain patterns or infrastructure anomalies detected. Review breakdown carefully.'
+                    : 'Verified transport security, normal entropy, and clean threat feed checks.'}
+                </p>
               </div>
 
-              <h2 className="text-xl font-bold text-white font-mono break-all">
-                {result.url}
-              </h2>
+              <div className="flex items-center gap-4 shrink-0">
+                <div className="px-4 py-3 rounded-lg bg-[#07090D] border border-white/[0.08] text-center min-w-[112px]">
+                  <span className="text-[11px] text-slate-500 uppercase tracking-wider font-medium block">
+                    Risk Score
+                  </span>
+                  <span
+                    className={`text-3xl font-bold font-mono tabular-nums ${
+                      result.score >= 50
+                        ? 'text-rose-400'
+                        : result.score >= 25
+                        ? 'text-amber-400'
+                        : 'text-emerald-400'
+                    }`}
+                  >
+                    {result.score}
+                    <span className="text-xs text-slate-500 font-normal">/100</span>
+                  </span>
+                </div>
 
-              <p className="text-xs sm:text-sm text-slate-400 max-w-xl">
-                {result.score >= 50
-                  ? 'Severe threat indicators identified. Do not enter credentials or download files from this destination.'
-                  : result.score >= 25
-                  ? 'Moderate caution advised. Anomalous domain patterns or heuristic flags detected.'
-                  : 'Valid TLS certificates, standard domain entropy, and clean security indicators verified.'}
-              </p>
+                <button
+                  onClick={() => navigate(`/scanner?url=${encodeURIComponent(result.url)}`)}
+                  className="soc-btn-secondary h-11"
+                >
+                  <span>Full Forensics</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Score Box */}
-            <div className="flex items-center gap-4 self-start md:self-auto shrink-0">
-              <div className="flex flex-col items-center justify-center p-4 rounded-xl bg-slate-950 border border-slate-800 min-w-[120px]">
-                <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider font-semibold">Threat Score</span>
-                <span className={`text-4xl font-black font-mono mt-0.5 ${
-                  result.score >= 75 ? 'text-rose-400' :
-                  result.score >= 50 ? 'text-rose-400' :
-                  result.score >= 25 ? 'text-amber-400' : 'text-emerald-400'
-                }`}>
-                  {result.score}
-                  <span className="text-xs text-slate-500 font-normal">/100</span>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-3.5 rounded-md bg-[#07090D] border border-white/[0.06] flex items-center justify-between">
+                <span className="text-xs text-slate-400">Shannon Entropy</span>
+                <span className="text-sm font-mono tabular-nums font-semibold text-amber-400">
+                  {result.entropy?.toFixed(3)} H(X)
                 </span>
               </div>
+              <div className="p-3.5 rounded-md bg-[#07090D] border border-white/[0.06] flex items-center justify-between gap-3">
+                <span className="text-xs text-slate-400 shrink-0">TLS Authority</span>
+                <span className="text-sm font-mono font-medium text-white truncate">
+                  {result.sslData?.issuer || 'None'}
+                </span>
+              </div>
+              <div className="p-3.5 rounded-md bg-[#07090D] border border-white/[0.06] flex items-center justify-between">
+                <span className="text-xs text-slate-400">HSTS Header</span>
+                <span className={`text-xs font-mono font-semibold ${result.headersData?.securityHeaders?.hsts ? 'text-emerald-400' : 'text-slate-500'}`}>
+                  {result.headersData?.securityHeaders?.hsts ? 'ENFORCED' : 'ABSENT'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
+      {/* Container-Aligned Live Detection Strip (Zero Horizontal Scrollbar) */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+            <Radar className="w-4 h-4 text-emerald-400" />
+            <span>Recent Threat Registry Activity</span>
+          </div>
+          <button
+            onClick={() => navigate('/intel')}
+            className="text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors"
+          >
+            View Intelligence Feed &rarr;
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {recentDetections.length === 0 ? (
+            <div className="sm:col-span-2 lg:col-span-4 soc-panel px-4 py-3 text-xs text-slate-500">
+              Connecting to live threat intelligence feed...
+            </div>
+          ) : (
+            recentDetections.map((item, idx) => (
               <button
-                onClick={() => navigate(`/scanner?url=${encodeURIComponent(result.url)}`)}
-                className="px-4 py-3 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl flex items-center gap-2 border border-slate-700 shadow-sm transition-colors"
+                key={idx}
+                type="button"
+                onClick={() => navigate(`/scanner?url=${encodeURIComponent(`https://${item.domain}`)}`)}
+                className="soc-panel-hover p-3.5 text-left flex items-center justify-between gap-3"
               >
-                Deep Forensic View
-                <ArrowRight className="w-3.5 h-3.5" />
+                <div className="min-w-0">
+                  <div className="font-mono text-xs text-slate-200 truncate">{item.domain}</div>
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">{item.tag}</div>
+                </div>
+                <SeverityBadge level={item.status} />
+              </button>
+            ))
+          )}
+        </div>
+      </section>
+
+      {/* Symmetrical Telemetry Row */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="soc-panel p-5 flex flex-col justify-between h-full">
+            <span className="text-xs text-slate-400 font-medium">Total URLs Analyzed</span>
+            <span className="text-3xl font-semibold font-mono tabular-nums text-white mt-2">
+              {stats ? stats.totalScans : '0'}
+            </span>
+          </div>
+          <div className="soc-panel p-5 flex flex-col justify-between h-full">
+            <span className="text-xs text-slate-400 font-medium">High &amp; Critical Detections</span>
+            <span className="text-3xl font-semibold font-mono tabular-nums text-rose-400 mt-2">
+              {stats ? stats.threatsBlocked : '0'}
+            </span>
+          </div>
+          <div className="soc-panel p-5 flex flex-col justify-between h-full">
+            <span className="text-xs text-slate-400 font-medium">Clean Verdict Rate</span>
+            <span className="text-3xl font-semibold font-mono tabular-nums text-emerald-400 mt-2">
+              {cleanRate}
+            </span>
+          </div>
+          <div className="soc-panel p-5 flex flex-col justify-between h-full">
+            <span className="text-xs text-slate-400 font-medium">Mean Hostname Entropy</span>
+            <span className="text-3xl font-semibold font-mono tabular-nums text-slate-200 mt-2">
+              {stats?.totalScans ? stats.avgEntropy : '—'}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Symmetrical 3-Column Capabilities Grid */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <span className="text-xs uppercase tracking-wider text-emerald-400 font-semibold">
+              Multi-Stage Inspection
+            </span>
+            <h2 className="text-2xl font-semibold text-white tracking-tight mt-1">
+              Built for Security Operations Teams
+            </h2>
+          </div>
+          <p className="text-sm text-slate-400 max-w-md">
+            Automated domain telemetry paired with real-time threat feeds and cryptographic validation.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="soc-panel-hover p-6 h-full flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="p-2.5 w-fit rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                <Server className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-white">Live DNS &amp; RDAP Telemetry</h3>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Resolves A/AAAA, MX, NS, SPF, DMARC, and CAA records alongside RDAP domain registration age and registrar ownership.
+              </p>
+            </div>
+            <div className="pt-3 border-t border-white/[0.06] text-xs font-mono text-slate-500">
+              DNS &middot; SPF &middot; DMARC &middot; RDAP Age
+            </div>
+          </div>
+
+          <div className="soc-panel-hover p-6 h-full flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="p-2.5 w-fit rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-white">TLS Audit &amp; Redirect Forensics</h3>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Verifies certificate trust chains, SAN coverage, HTTP security headers, redirect hops, and credential-harvesting forms safely.
+              </p>
+            </div>
+            <div className="pt-3 border-t border-white/[0.06] text-xs font-mono text-slate-500">
+              X.509 &middot; SAN Match &middot; Redirect Trace
+            </div>
+          </div>
+
+          <div className="soc-panel-hover p-6 h-full flex flex-col justify-between space-y-4">
+            <div className="space-y-3">
+              <div className="p-2.5 w-fit rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-semibold text-white">Typosquatting &amp; Threat Feeds</h3>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                Matches URLs against OpenPhish and URLhaus feeds while scoring Shannon entropy, punycode confusables, and brand similarity.
+              </p>
+            </div>
+            <div className="pt-3 border-t border-white/[0.06] text-xs font-mono text-slate-500">
+              OpenPhish &middot; URLhaus &middot; Levenshtein
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Symmetrical 3-Column Platform Architecture */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6">
+        <div className="soc-panel p-6 sm:p-8 space-y-6">
+          <div className="flex items-center justify-between border-b border-white/[0.07] pb-4">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Continuous Operations Workflow</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Scale from single-link checks to monitored domain watchlists and automated pipelines.
+              </p>
+            </div>
+            <Layers className="w-5 h-5 text-emerald-400 hidden sm:block" />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="p-4 rounded-md bg-[#07090D] border border-white/[0.07] h-full flex flex-col justify-between space-y-3">
+              <div className="space-y-2">
+                <span className="font-mono text-xs text-emerald-400 font-semibold">01 / BULK ANALYSIS</span>
+                <h4 className="text-sm font-semibold text-white">Concurrent Stream Scanner</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Upload CSV or text batches up to 50 URLs with live progress streaming and structured report exports.
+                </p>
+              </div>
+              <button onClick={() => navigate('/bulk')} className="text-xs font-medium text-emerald-400 hover:text-emerald-300 text-left">
+                Open Bulk Scanner &rarr;
+              </button>
+            </div>
+
+            <div className="p-4 rounded-md bg-[#07090D] border border-white/[0.07] h-full flex flex-col justify-between space-y-3">
+              <div className="space-y-2">
+                <span className="font-mono text-xs text-emerald-400 font-semibold">02 / MONITORING</span>
+                <h4 className="text-sm font-semibold text-white">Scheduled Watchlists</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Monitor critical infrastructure automatically for risk escalation, score spikes, or expiring TLS certificates.
+                </p>
+              </div>
+              <button onClick={() => navigate('/watchlist')} className="text-xs font-medium text-emerald-400 hover:text-emerald-300 text-left">
+                Open Watchlist &rarr;
+              </button>
+            </div>
+
+            <div className="p-4 rounded-md bg-[#07090D] border border-white/[0.07] h-full flex flex-col justify-between space-y-3">
+              <div className="space-y-2">
+                <span className="font-mono text-xs text-emerald-400 font-semibold">03 / AUTOMATION</span>
+                <h4 className="text-sm font-semibold text-white">Developer REST API</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Provision scoped API keys and integrate LinkShield link scoring directly into SOAR playbooks or CI hooks.
+                </p>
+              </div>
+              <button onClick={() => navigate('/developer')} className="text-xs font-medium text-emerald-400 hover:text-emerald-300 text-left">
+                Explore API Docs &rarr;
               </button>
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* Quick Metrics Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
-            <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-              <span className="text-slate-400 block font-sans">Shannon Entropy H(X):</span>
-              <span className="text-sm font-bold text-amber-400">{result.entropy?.toFixed(3)}</span>
+      {/* Enterprise CTA */}
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6">
+        <div className="soc-panel p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+              <ShieldCheck className="w-4 h-4" />
+              <span>SOC Workspace Ready</span>
             </div>
-            <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-              <span className="text-slate-400 block font-sans">SSL / TLS Authority:</span>
-              <span className="text-sm font-bold text-white truncate block">{result.sslData?.issuer || 'None'}</span>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-              <span className="text-slate-400 block font-sans">HSTS Enforcement:</span>
-              <span className={result.headersData?.securityHeaders?.hsts ? 'text-sm font-bold text-emerald-400' : 'text-sm font-bold text-slate-500'}>
-                {result.headersData?.securityHeaders?.hsts ? 'ENFORCED' : 'ABSENT'}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Real-Time Database Telemetry Cards */}
-      <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-        <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400">
-            {stats ? stats.totalScans : '0'}
-          </div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">URLs Analyzed</div>
-        </div>
-        <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-rose-400">
-            {stats ? stats.threatsBlocked : '0'}
-          </div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">High &amp; Critical Threats</div>
-        </div>
-        <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-sky-400">
-            {cleanRate}
-          </div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">Clean Verdict Rate</div>
-        </div>
-        <div className="panel p-6 border-slate-800/80">
-          <div className="text-2xl sm:text-3xl font-black font-mono text-white">
-            {stats?.totalScans ? `${stats.avgEntropy} H(X)` : '—'}
-          </div>
-          <div className="text-xs text-slate-400 mt-1 font-medium">Mean Entropy</div>
-        </div>
-      </div>
-
-      {/* 4 Security Pillars Section */}
-      <div className="max-w-6xl mx-auto space-y-6">
-        <div className="text-center space-y-2 mb-10">
-          <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-semibold">Forensic Technology</span>
-          <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Enterprise Multi-Stage Threat Engine</h2>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
-            Comprehensive link inspection combining active network telemetry, cryptographic audits, and heuristic algorithms.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="panel p-6 space-y-3 border-slate-800/90 rounded-2xl hover:border-slate-700 transition-colors">
-            <div className="p-3 w-fit rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-              <Server className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">Live DNS Resolution</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Queries live IPv4, IPv6, MX routing, nameservers, and TXT SPF validation directly via asynchronous DNS resolvers.
+            <h3 className="text-xl font-semibold text-white">
+              Maintain Private Audit Trails &amp; API Access
+            </h3>
+            <p className="text-sm text-slate-400 max-w-xl">
+              Sign in with Google, Apple, or email to save forensic logs, configure domain watchlists, and share verified threat reports.
             </p>
           </div>
 
-          <div className="panel p-6 space-y-3 border-slate-800/90 rounded-2xl hover:border-slate-700 transition-colors">
-            <div className="p-3 w-fit rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">TLS/SSL Handshake</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Inspects live certificate authority, expiration countdown, protocol versions, and cipher suites to flag rogue certificates.
-            </p>
-          </div>
-
-          <div className="panel p-6 space-y-3 border-slate-800/90 rounded-2xl hover:border-slate-700 transition-colors">
-            <div className="p-3 w-fit rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
-              <Activity className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">Shannon Entropy Math</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Calculates string randomness to expose algorithmically generated domains (DGA) used by botnets and C2 relays.
-            </p>
-          </div>
-
-          <div className="panel p-6 space-y-3 border-slate-800/90 rounded-2xl hover:border-slate-700 transition-colors">
-            <div className="p-3 w-fit rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">Brand Impersonation</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Detects deceptive typosquatting, Cyrillic homographs, and high-value target brand names nested inside untrusted paths.
-            </p>
+          <div className="flex items-center gap-3 shrink-0">
+            <button onClick={() => navigate('/intel')} className="soc-btn-secondary">
+              <Activity className="w-4 h-4 text-emerald-400" />
+              <span>Threat Feed</span>
+            </button>
+            <button
+              onClick={() => navigate(user ? '/dashboard' : '/auth')}
+              className="soc-btn-primary"
+            >
+              <span>{user ? 'Open Console' : 'Sign In'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
-      </div>
-
-      {/* How It Works Workflow */}
-      <div className="max-w-6xl mx-auto panel p-8 sm:p-10 border-slate-800 rounded-2xl space-y-8">
-        <div className="text-center space-y-2">
-          <span className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-semibold">Inspection Architecture</span>
-          <h2 className="text-2xl font-bold text-white tracking-tight">How LinkShield Analyzes Every URL</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-3 p-5 rounded-xl bg-slate-950/60 border border-slate-800">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono font-bold flex items-center justify-center text-sm">
-              01
-            </div>
-            <h4 className="text-sm font-bold text-white">Target Ingestion &amp; Sanitization</h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Domain normalizer extracts TLD, path, and protocol while decoding punycode to catch homograph visual spoofing.
-            </p>
-          </div>
-
-          <div className="space-y-3 p-5 rounded-xl bg-slate-950/60 border border-slate-800">
-            <div className="w-8 h-8 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-400 font-mono font-bold flex items-center justify-center text-sm">
-              02
-            </div>
-            <h4 className="text-sm font-bold text-white">Active Network Probes</h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              SSRF-hardened asynchronous sockets execute live DNS queries, TLS handshakes, and manual-redirect HTTP header inspections.
-            </p>
-          </div>
-
-          <div className="space-y-3 p-5 rounded-xl bg-slate-950/60 border border-slate-800">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 font-mono font-bold flex items-center justify-center text-sm">
-              03
-            </div>
-            <h4 className="text-sm font-bold text-white">Heuristic Scoring &amp; Storage</h4>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Canonical heuristic engine computes threat risk score (0-100) and stores user-scoped forensic records in SQLite.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Call to Action Banner */}
-      <div className="max-w-5xl mx-auto panel p-8 sm:p-10 border-slate-800 bg-gradient-to-r from-slate-900 via-slate-900/90 to-emerald-950/30 flex flex-col sm:flex-row items-center justify-between gap-6 rounded-2xl shadow-xl">
-        <div className="space-y-2 text-center sm:text-left">
-          <h3 className="text-xl font-bold text-white">Ready for Persistent Historical Forensics?</h3>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-md">
-            Sign in with Clerk (Google, Apple, or enterprise email) to maintain private audit trails and export CSV intelligence reports.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            onClick={() => navigate('/intel')}
-            className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition-colors border border-slate-700"
-          >
-            Threat Feed
-          </button>
-          <button
-            onClick={() => navigate(user ? '/dashboard' : '/auth')}
-            className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold rounded-xl transition-colors shadow-sm"
-          >
-            {user ? 'Go to SOC Dashboard' : 'Sign In / Register'}
-          </button>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

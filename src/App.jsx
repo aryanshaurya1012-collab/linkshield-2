@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useUser, useAuth } from '@clerk/react';
 import Navbar from './components/Navbar';
+import AppShell from './components/AppShell';
 import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import Scanner from './pages/Scanner';
@@ -24,7 +25,6 @@ const ScrollToTopOnNavigate = () => {
   return null;
 };
 
-// Protected Route utilizing Clerk authentication state
 const ProtectedRoute = ({ isClerkConfigured, children }) => {
   if (!isClerkConfigured) {
     return <Navigate to="/auth" replace />;
@@ -37,10 +37,10 @@ const ClerkAuthGate = ({ children }) => {
 
   if (!isLoaded) {
     return (
-      <div className="min-h-[50vh] flex items-center justify-center text-slate-400 font-mono text-xs">
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-          <span>Verifying Clerk session...</span>
+      <div className="min-h-[50vh] flex items-center justify-center text-slate-400 text-sm">
+        <div className="flex items-center gap-2.5">
+          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+          <span>Verifying session...</span>
         </div>
       </div>
     );
@@ -53,119 +53,141 @@ const ClerkAuthGate = ({ children }) => {
   return children;
 };
 
-function AppShell({ user, isLoaded, isClerkConfigured, unreadAlerts, onUnreadChange }) {
+function PublicLayout({ isClerkConfigured, children }) {
+  return (
+    <div className="min-h-screen flex flex-col bg-[#07090D] text-slate-100">
+      <Navbar isClerkConfigured={isClerkConfigured} />
+      <main className="flex-1 w-full">{children}</main>
+      <footer className="border-t border-white/[0.07] bg-[#07090D] py-8 text-xs text-slate-500 print:hidden">
+        <div className="max-w-[1200px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-slate-200">LinkShield</span>
+            <span className="text-slate-600">&bull;</span>
+            <span>Real-Time Link Forensics &amp; Phishing Defense</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4 text-slate-400">
+            <span>DNS &amp; TLS Auditing</span>
+            <span>&bull;</span>
+            <span>RDAP Domain Age</span>
+            <span>&bull;</span>
+            <span>Threat Feed Intelligence</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function AppRoutes({ user, isLoaded, isClerkConfigured, unreadAlerts, onUnreadChange }) {
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-[#080c14] flex items-center justify-center text-slate-400 font-mono text-xs">
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-          <span>Initializing LinkShield with Clerk...</span>
+      <div className="min-h-screen bg-[#07090D] flex items-center justify-center text-slate-400 text-sm">
+        <div className="flex items-center gap-2.5">
+          <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+          <span>Initializing LinkShield...</span>
         </div>
       </div>
     );
   }
 
+  const withShell = (node) => (
+    <AppShell
+      user={user}
+      isClerkConfigured={isClerkConfigured}
+      unreadAlerts={unreadAlerts}
+    >
+      {node}
+    </AppShell>
+  );
+
   return (
     <BrowserRouter>
       <ScrollToTopOnNavigate />
-      <div className="min-h-screen flex flex-col bg-[#080c14] text-slate-100 antialiased selection:bg-emerald-500/20 selection:text-emerald-300">
-        <Navbar isClerkConfigured={isClerkConfigured} unreadAlerts={unreadAlerts} />
+      <Routes>
+        {/* Public Marketing & Hero Scanner */}
+        <Route
+          path="/"
+          element={
+            <PublicLayout isClerkConfigured={isClerkConfigured}>
+              <Home user={user} />
+            </PublicLayout>
+          }
+        />
 
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <Routes>
-            {/* Public Home & Live Hero Scanner */}
-            <Route path="/" element={<Home user={user} />} />
+        {/* Public Opt-In Shareable Report */}
+        <Route
+          path="/report/:shareToken"
+          element={
+            <PublicLayout isClerkConfigured={isClerkConfigured}>
+              <div className="max-w-[1200px] mx-auto px-6 py-8">
+                <SharedReport />
+              </div>
+            </PublicLayout>
+          }
+        />
 
-            {/* Deep Forensic URL Scanner Suite */}
-            <Route path="/scanner" element={<Scanner user={user} />} />
+        {/* Standalone 2-Column Enterprise Authentication */}
+        <Route
+          path="/auth"
+          element={<Auth isClerkConfigured={isClerkConfigured} />}
+        />
+        <Route
+          path="/sign-in"
+          element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-in" />}
+        />
+        <Route
+          path="/sign-up"
+          element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-up" />}
+        />
 
-            {/* Bulk SSE URL Scanner (Protected) */}
-            <Route
-              path="/bulk"
-              element={
-                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
-                  <BulkScanner />
-                </ProtectedRoute>
-              }
-            />
+        {/* SOC Console Routes inside Sidebar AppShell */}
+        <Route
+          path="/scanner"
+          element={withShell(<Scanner user={user} />)}
+        />
+        <Route
+          path="/intel"
+          element={withShell(<ThreatIntel />)}
+        />
+        <Route
+          path="/dashboard"
+          element={withShell(<Dashboard key={user?.id || 'anon'} />)}
+        />
+        <Route
+          path="/bulk"
+          element={withShell(
+            <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+              <BulkScanner />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/watchlist"
+          element={withShell(
+            <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+              <Watchlist key={user?.id || 'anon'} onUnreadChange={onUnreadChange} />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/history"
+          element={withShell(
+            <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+              <History key={user?.id || 'anon'} />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/developer"
+          element={withShell(
+            <ProtectedRoute isClerkConfigured={isClerkConfigured}>
+              <DeveloperApi key={user?.id || 'anon'} />
+            </ProtectedRoute>
+          )}
+        />
 
-            {/* Global Threat Intelligence & IOC Registry */}
-            <Route path="/intel" element={<ThreatIntel />} />
-
-            {/* SOC Operational Overview */}
-            <Route path="/dashboard" element={<Dashboard key={user?.id || 'anon'} />} />
-
-            {/* Scheduled Watchlist & Alerts (Protected) */}
-            <Route
-              path="/watchlist"
-              element={
-                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
-                  <Watchlist key={user?.id || 'anon'} onUnreadChange={onUnreadChange} />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Developer API Keys & Docs (Protected) */}
-            <Route
-              path="/developer"
-              element={
-                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
-                  <DeveloperApi key={user?.id || 'anon'} />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Persistent Historical Audits (Protected) */}
-            <Route
-              path="/history"
-              element={
-                <ProtectedRoute isClerkConfigured={isClerkConfigured}>
-                  <History key={user?.id || 'anon'} />
-                </ProtectedRoute>
-              }
-            />
-
-            {/* Opt-In Public Shareable Scan Report */}
-            <Route path="/report/:shareToken" element={<SharedReport />} />
-
-            {/* Clerk Authentication (Sign In & Sign Up) */}
-            <Route
-              path="/auth"
-              element={<Auth isClerkConfigured={isClerkConfigured} />}
-            />
-            <Route
-              path="/sign-in"
-              element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-in" />}
-            />
-            <Route
-              path="/sign-up"
-              element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-up" />}
-            />
-
-            {/* Catch-all redirect to Home */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-
-        <footer className="border-t border-slate-800/80 bg-[#080c14]/90 py-8 text-xs text-slate-400 print:hidden">
-          <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-200">LinkShield Enterprise</span>
-              <span className="text-slate-600">&bull;</span>
-              <span className="text-slate-400">Clerk Managed Identity &bull; Disk SQLite Forensics</span>
-            </div>
-            <div className="text-slate-400 flex flex-wrap items-center justify-center gap-4 text-[11px]">
-              <span>Real-Time DNS over TLS</span>
-              <span>&bull;</span>
-              <span>TLS Handshake Auditing</span>
-              <span>&bull;</span>
-              <span>Shannon Entropy Analysis</span>
-              <span>&bull;</span>
-              <span>Homograph Detection</span>
-            </div>
-          </div>
-        </footer>
-      </div>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </BrowserRouter>
   );
 }
@@ -201,7 +223,7 @@ function ClerkAppContent({ isClerkConfigured }) {
   } : null;
 
   return (
-    <AppShell
+    <AppRoutes
       user={user}
       isLoaded={isLoaded}
       isClerkConfigured={isClerkConfigured}
@@ -217,7 +239,7 @@ function StandbyAppContent({ isClerkConfigured }) {
   }, []);
 
   return (
-    <AppShell
+    <AppRoutes
       user={null}
       isLoaded={true}
       isClerkConfigured={isClerkConfigured}
