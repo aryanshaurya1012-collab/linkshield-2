@@ -19,6 +19,10 @@ import {
 } from './watchlist.js';
 import { getOpenApiSpec } from './openapi.js';
 
+if (process.argv.includes('--prod')) {
+  process.env.NODE_ENV = 'production';
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../dist');
 
@@ -297,7 +301,8 @@ export function createLinkShieldServer({
     try {
       // --- PUBLIC: OPENAPI 3.0.3 SPEC ---
       if (pathname === '/api/openapi.json' && req.method === 'GET') {
-        const origin = `http://${req.headers.host || 'localhost:3001'}`;
+        const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim() || 'http';
+        const origin = `${proto}://${req.headers.host || 'localhost:3001'}`;
         return sendJson(req, res, 200, getOpenApiSpec(origin), {}, allowedOrigins);
       }
 
@@ -357,8 +362,10 @@ export function createLinkShieldServer({
         let clientDisconnected = false;
 
         if (wantsSse) {
-          req.on('close', () => {
-            clientDisconnected = true;
+          res.on('close', () => {
+            if (!res.writableEnded) {
+              clientDisconnected = true;
+            }
           });
           const baseHeaders = getSecurityAndCorsHeaders(req, allowedOrigins);
           res.writeHead(200, {
@@ -702,7 +709,7 @@ export function createLinkShieldServer({
             "SELECT COUNT(*) as critical FROM scans WHERE user_id = ? AND risk_level IN ('CRITICAL', 'HIGH')"
           ).get(userId);
           const cleanRow = database.prepare(
-            "SELECT COUNT(*) as clean FROM scans WHERE user_id = ? AND risk_level = 'CLEAN'"
+            "SELECT COUNT(*) as clean FROM scans WHERE user_id = ? AND risk_level IN ('CLEAN', 'LOW')"
           ).get(userId);
           const avgEntropyRow = database.prepare(
             'SELECT AVG(entropy) as avg_entropy FROM scans WHERE user_id = ?'
@@ -721,7 +728,7 @@ export function createLinkShieldServer({
             totalScans: totalRow?.total || 0,
             threatsBlocked: criticalRow?.critical || 0,
             cleanDomains: cleanRow?.clean || 0,
-            avgEntropy: avgEntropyRow?.avg_entropy ? Number(avgEntropyRow.avg_entropy.toFixed(3)) : 2.85,
+            avgEntropy: avgEntropyRow?.avg_entropy ? Number(avgEntropyRow.avg_entropy.toFixed(3)) : 0,
             distribution: distributionRows,
             recentThreats
           }, rateHeaders, allowedOrigins);
@@ -733,7 +740,7 @@ export function createLinkShieldServer({
           "SELECT COUNT(*) as critical FROM scans WHERE risk_level IN ('CRITICAL', 'HIGH')"
         ).get();
         const cleanRow = database.prepare(
-          "SELECT COUNT(*) as clean FROM scans WHERE risk_level = 'CLEAN'"
+          "SELECT COUNT(*) as clean FROM scans WHERE risk_level IN ('CLEAN', 'LOW')"
         ).get();
         const avgEntropyRow = database.prepare('SELECT AVG(entropy) as avg_entropy FROM scans').get();
         const distributionRows = database.prepare(
@@ -744,7 +751,7 @@ export function createLinkShieldServer({
           totalScans: totalRow?.total || 0,
           threatsBlocked: criticalRow?.critical || 0,
           cleanDomains: cleanRow?.clean || 0,
-          avgEntropy: avgEntropyRow?.avg_entropy ? Number(avgEntropyRow.avg_entropy.toFixed(3)) : 2.85,
+          avgEntropy: avgEntropyRow?.avg_entropy ? Number(avgEntropyRow.avg_entropy.toFixed(3)) : 0,
           distribution: distributionRows,
           recentThreats: []
         }, rateHeaders, allowedOrigins);

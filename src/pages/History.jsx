@@ -87,7 +87,7 @@ export default function History() {
         setSelectedScan((prev) => ({ ...prev, isPublic: res.isPublic, shareToken: res.shareToken }));
       }
       if (res.isPublic && res.sharePath) {
-        navigator.clipboard.writeText(`${window.location.origin}${res.sharePath}`);
+        navigator.clipboard?.writeText(`${window.location.origin}${res.sharePath}`).catch(() => {});
         setCopiedShareId(scan.id);
         setTimeout(() => setCopiedShareId(null), 2000);
       }
@@ -99,7 +99,7 @@ export default function History() {
   const handleCopyShareLink = (scan, e) => {
     e?.stopPropagation();
     if (!scan.shareToken) return;
-    navigator.clipboard.writeText(`${window.location.origin}/report/${scan.shareToken}`);
+    navigator.clipboard?.writeText(`${window.location.origin}/report/${scan.shareToken}`).catch(() => {});
     setCopiedShareId(scan.id);
     setTimeout(() => setCopiedShareId(null), 2000);
   };
@@ -186,7 +186,7 @@ export default function History() {
 
         <div className="h-10 flex items-center gap-1 bg-[#0D1117] px-1.5 rounded-md border border-white/[0.08] overflow-x-auto no-scrollbar">
           <Filter className="w-3.5 h-3.5 text-slate-500 mx-1.5 shrink-0 hidden sm:inline" />
-          {['ALL', 'CRITICAL', 'HIGH', 'SUSPICIOUS', 'CLEAN'].map((risk) => (
+          {['ALL', 'CRITICAL', 'HIGH', 'SUSPICIOUS', 'LOW', 'CLEAN'].map((risk) => (
             <button
               key={risk}
               onClick={() => setFilterRisk(risk)}
@@ -260,7 +260,17 @@ export default function History() {
                     </td>
 
                     <td className="px-4 py-3 whitespace-nowrap font-mono tabular-nums font-semibold">
-                      <span className={scan.score >= 50 ? 'text-rose-400' : scan.score >= 25 ? 'text-amber-400' : 'text-emerald-400'}>
+                      <span
+                        className={
+                          scan.score >= 50
+                            ? 'text-rose-400'
+                            : scan.score >= 25
+                            ? 'text-amber-400'
+                            : scan.score > 0
+                            ? 'text-sky-400'
+                            : 'text-emerald-400'
+                        }
+                      >
                         {scan.score}/100
                       </span>
                     </td>

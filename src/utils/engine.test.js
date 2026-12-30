@@ -74,11 +74,18 @@ test('detectTyposquatting catches lookalike brand domains and skips legitimate/u
   assert.equal(detectTyposquatting('paypa1.com')?.brand, 'paypal');
   assert.equal(detectTyposquatting('micr0soft-verify.net')?.brand, 'microsoft');
   assert.equal(detectTyposquatting('g00gle.org')?.brand, 'google');
+  assert.equal(detectTyposquatting('b1nance.com')?.brand, 'binance');
 
   assert.equal(detectTyposquatting('github.com'), null);
+  assert.equal(detectTyposquatting('binance.com'), null);
+  assert.equal(detectTyposquatting('chase.com'), null);
+  assert.equal(detectTyposquatting('coinbase.com'), null);
   assert.equal(detectTyposquatting('pay.com'), null);
   assert.equal(detectTyposquatting('app.io'), null);
   assert.equal(detectTyposquatting('blog.org'), null);
+
+  assert.equal(calculateRiskScore('https://binance.com').score, 0);
+  assert.equal(calculateRiskScore('https://chase.com').score, 0);
 
   const typoScore = calculateRiskScore('https://paypa1.com');
   assert.ok(typoScore.breakdown.some((b) => b.factor.includes('Typosquatting Impersonation')));

@@ -64,7 +64,7 @@ export default function DeveloperApi() {
   };
 
   const copyText = (text, id) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };

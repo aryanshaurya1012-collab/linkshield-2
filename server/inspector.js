@@ -221,6 +221,7 @@ function verifySanHostnameMatch(hostname, sans, subjectCn) {
 async function inspectTLS(hostname, port = 443, timeoutMs = 3500) {
   return new Promise((resolve) => {
     let resolved = false;
+    let socket = null;
     const finish = (result) => {
       if (!resolved) {
         resolved = true;
@@ -229,6 +230,11 @@ async function inspectTLS(hostname, port = 443, timeoutMs = 3500) {
     };
 
     const timer = setTimeout(() => {
+      try {
+        socket?.destroy();
+      } catch {
+        // Ignore socket cleanup errors
+      }
       finish({
         hasSSL: false,
         valid: false,
@@ -240,7 +246,7 @@ async function inspectTLS(hostname, port = 443, timeoutMs = 3500) {
     }, timeoutMs);
 
     try {
-      const socket = tls.connect(
+      socket = tls.connect(
         {
           host: hostname,
           port,
@@ -684,7 +690,15 @@ export async function performDeepScan(inputUrl) {
 
   // 6. Safe HTML Content Signals
   if (contentSignals) {
-    const finalRoot = getRootDomain(httpData.finalUrl ? new URL(httpData.finalUrl).hostname : hostname);
+    let finalHost = hostname;
+    if (httpData.finalUrl) {
+      try {
+        finalHost = new URL(httpData.finalUrl).hostname;
+      } catch {
+        finalHost = hostname;
+      }
+    }
+    const finalRoot = getRootDomain(finalHost);
     const isFinalTrusted = TRUSTED_DOMAIN_SET.has(finalRoot);
 
     if (contentSignals.hasMetaRefresh) {

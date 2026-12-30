@@ -10,7 +10,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "start": "NODE_ENV=production node server/index.js",
+    "start": "node server/index.js --prod",
     "test": "node --test"
   },
   "dependencies": {

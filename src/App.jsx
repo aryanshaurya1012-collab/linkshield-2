@@ -126,17 +126,17 @@ function AppRoutes({ user, isLoaded, isClerkConfigured, unreadAlerts, onUnreadCh
           }
         />
 
-        {/* Standalone 2-Column Enterprise Authentication */}
+        {/* Standalone 2-Column Enterprise Authentication (supports Clerk SSO/MFA callbacks) */}
         <Route
-          path="/auth"
+          path="/auth/*"
           element={<Auth isClerkConfigured={isClerkConfigured} />}
         />
         <Route
-          path="/sign-in"
+          path="/sign-in/*"
           element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-in" />}
         />
         <Route
-          path="/sign-up"
+          path="/sign-up/*"
           element={<Auth isClerkConfigured={isClerkConfigured} initialMode="sign-up" />}
         />
 

@@ -69,7 +69,11 @@ export default function Scanner({ user }) {
 
   useEffect(() => {
     const queryUrl = searchParams.get('url');
-    if (queryUrl && queryUrl !== lastAutoScannedRef.current) {
+    if (!queryUrl) {
+      lastAutoScannedRef.current = null;
+      return;
+    }
+    if (queryUrl !== lastAutoScannedRef.current) {
       lastAutoScannedRef.current = queryUrl;
       setUrl(queryUrl);
       executeScan(queryUrl);
@@ -83,9 +87,17 @@ export default function Scanner({ user }) {
 
   const handleCopyReport = () => {
     if (!result) return;
-    navigator.clipboard.writeText(JSON.stringify(result, null, 2));
+    navigator.clipboard?.writeText(JSON.stringify(result, null, 2)).catch(() => {});
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyShareLink = () => {
+    if (!result?.shareToken) return;
+    const fullShareUrl = `${window.location.origin}/report/${result.shareToken}`;
+    navigator.clipboard?.writeText(fullShareUrl).catch(() => {});
+    setShareCopied(true);
+    setTimeout(() => setShareCopied(false), 2500);
   };
 
   const handleToggleShare = async () => {
@@ -97,7 +109,7 @@ export default function Scanner({ user }) {
       setResult((prev) => ({ ...prev, isPublic: res.isPublic, shareToken: res.shareToken }));
       if (res.isPublic && res.sharePath) {
         const fullShareUrl = `${window.location.origin}${res.sharePath}`;
-        navigator.clipboard.writeText(fullShareUrl);
+        navigator.clipboard?.writeText(fullShareUrl).catch(() => {});
         setShareCopied(true);
         setTimeout(() => setShareCopied(false), 2500);
       }
@@ -269,18 +281,25 @@ export default function Scanner({ user }) {
                 </div>
 
                 {user && result.id && (
-                  <button
-                    onClick={handleToggleShare}
-                    disabled={sharing}
-                    className={`h-8 px-3 text-xs font-medium rounded-md inline-flex items-center justify-center gap-1.5 border transition-colors ${
-                      result.isPublic
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20'
-                        : 'bg-[#131922] hover:bg-[#1A2230] text-slate-200 border-white/[0.09]'
-                    }`}
-                  >
-                    {result.isPublic ? <Link2 className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
-                    <span>{shareCopied ? 'Link Copied' : result.isPublic ? 'Shared (Unshare)' : 'Share Report'}</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {result.isPublic && result.shareToken && (
+                      <button
+                        onClick={handleCopyShareLink}
+                        className="h-8 px-3 text-xs font-medium rounded-md inline-flex items-center gap-1.5 border bg-emerald-500/10 text-emerald-400 border-emerald-500/25 hover:bg-emerald-500/20 transition-colors"
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>{shareCopied ? 'Copied' : 'Copy Link'}</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={handleToggleShare}
+                      disabled={sharing}
+                      className="soc-btn-secondary h-8 px-3 text-xs"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>{result.isPublic ? 'Unshare' : 'Share Report'}</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>

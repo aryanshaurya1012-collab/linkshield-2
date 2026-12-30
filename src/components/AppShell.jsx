@@ -5,7 +5,6 @@ import {
   LayoutDashboard, History, Code2, Menu, X, ChevronRight
 } from 'lucide-react';
 import { Show, UserButton } from '@clerk/react';
-import { dark } from '@clerk/themes';
 
 const PAGE_TITLES = {
   '/scanner': 'URL Scanner',
@@ -128,10 +127,8 @@ export default function AppShell({ user, isClerkConfigured, unreadAlerts = 0, ch
               <div className="flex items-center gap-2.5 p-2 rounded-md bg-[#0D1117] border border-white/[0.07]">
                 <UserButton
                   appearance={{
-                    baseTheme: dark,
                     elements: {
                       avatarBox: 'w-7 h-7 rounded-full border border-emerald-500/30',
-                      userButtonPopoverCard: 'bg-[#0D1117] border border-white/[0.08] text-slate-100 shadow-xl',
                     },
                   }}
                 />
@@ -175,7 +172,7 @@ export default function AppShell({ user, isClerkConfigured, unreadAlerts = 0, ch
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex print:hidden">
           <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative z-10 w-64 max-w-[80vw] h-full bg-[#0B0E14] border-r border-white/[0.08] flex flex-col">
@@ -224,10 +221,8 @@ export default function AppShell({ user, isClerkConfigured, unreadAlerts = 0, ch
                 <Show when="signed-in">
                   <UserButton
                     appearance={{
-                      baseTheme: dark,
                       elements: {
                         avatarBox: 'w-8 h-8 rounded-full border border-white/[0.14]',
-                        userButtonPopoverCard: 'bg-[#0D1117] border border-white/[0.08] text-slate-100 shadow-xl',
                       },
                     }}
                   />

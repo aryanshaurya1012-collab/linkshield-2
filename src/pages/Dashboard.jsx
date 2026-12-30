@@ -43,7 +43,7 @@ export default function Dashboard() {
 
   const cleanRate = stats?.totalScans
     ? `${Math.round((stats.cleanDomains / stats.totalScans) * 100)}%`
-    : '100%';
+    : '—';
 
   return (
     <div className="space-y-6">
@@ -118,7 +118,7 @@ export default function Dashboard() {
           </div>
           <div className="mt-3">
             <div className="text-3xl font-semibold font-mono tabular-nums text-amber-300">
-              {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : `${stats?.avgEntropy || 0}`}
+              {loading ? <Loader2 className="w-5 h-5 animate-spin text-slate-500" /> : (stats?.totalScans ? `${stats.avgEntropy} H(X)` : '—')}
             </div>
             <p className="text-xs text-slate-400 mt-1">DGA alert baseline: &gt; 3.80 H(X)</p>
           </div>

@@ -1,9 +1,35 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { SignIn, SignUp } from '@clerk/react';
+import { Link, Navigate } from 'react-router-dom';
+import { SignIn, SignUp, useAuth } from '@clerk/react';
 import {
   ShieldCheck, ArrowLeft, Server, Radar, KeyRound, AlertTriangle
 } from 'lucide-react';
+
+function ClerkAuthPortal({ isSignUp }) {
+  const { isLoaded, isSignedIn } = useAuth();
+
+  if (isLoaded && isSignedIn) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return (
+    <div className="w-full flex justify-center">
+      {isSignUp ? (
+        <SignUp
+          routing="hash"
+          signInUrl="/sign-in"
+          fallbackRedirectUrl="/dashboard"
+        />
+      ) : (
+        <SignIn
+          routing="hash"
+          signUpUrl="/sign-up"
+          fallbackRedirectUrl="/dashboard"
+        />
+      )}
+    </div>
+  );
+}
 
 export default function Auth({ isClerkConfigured, initialMode = 'sign-in' }) {
   const isSignUp = initialMode === 'sign-up';
@@ -119,21 +145,7 @@ export default function Auth({ isClerkConfigured, initialMode = 'sign-in' }) {
             </Link>
           </div>
         ) : (
-          <div className="w-full flex justify-center">
-            {isSignUp ? (
-              <SignUp
-                routing="hash"
-                signInUrl="/sign-in"
-                fallbackRedirectUrl="/dashboard"
-              />
-            ) : (
-              <SignIn
-                routing="hash"
-                signUpUrl="/sign-up"
-                fallbackRedirectUrl="/dashboard"
-              />
-            )}
-          </div>
+          <ClerkAuthPortal isSignUp={isSignUp} />
         )}
       </div>
     </div>

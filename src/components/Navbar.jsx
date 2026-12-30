@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
 import { Shield, Menu, X } from 'lucide-react';
 import { Show, UserButton } from '@clerk/react';
-import { dark } from '@clerk/themes';
 
 export default function Navbar({ isClerkConfigured }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -58,10 +57,8 @@ export default function Navbar({ isClerkConfigured }) {
                   </Link>
                   <UserButton
                     appearance={{
-                      baseTheme: dark,
                       elements: {
                         avatarBox: 'w-8 h-8 rounded-full border border-white/[0.15]',
-                        userButtonPopoverCard: 'bg-[#0D1117] border border-white/[0.08] text-slate-100 shadow-xl',
                       },
                     }}
                   />
